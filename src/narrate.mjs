@@ -23,7 +23,16 @@ export function planSegments(segments, durations, gapMs = GAP_MS, maxTempo = 1.3
     const overflowMs = Math.max(0, durationMs - available);
     // A line that cannot fit even at max speed is dropped, not played over
     // the next one: overlapping speech is worse than a short silence.
-    return { atMs, text: segment.text, durationMs, tempo, overflowMs, skipped: overflowMs > 0 };
+    return {
+      atMs,
+      text: segment.text,
+      durationMs,
+      tempo,
+      overflowMs,
+      skipped: overflowMs > 0,
+      // Keep the element box so verification can OCR the narrated region.
+      ...(segment.box ? { box: segment.box } : {}),
+    };
   });
 }
 
@@ -99,8 +108,18 @@ async function synthesizeKokoro(texts, voice, dir) {
   return clips;
 }
 
-// segments: [{ atMs, text }] -> { path, plan, sidecar-ready }; totalMs bounds the pad.
-export async function narrate(segments, { voice, engine = 'auto', totalMs } = {}) {
+// segments: [{ atMs, text, clip? }] -> { path, plan }; totalMs bounds the pad.
+// Clips spoken live during the run are reused as-is, never regenerated.
+export async function narrate(segments, { voice, engine = 'auto', totalMs, reuseClips = false, dryRun = false } = {}) {
+  if (reuseClips && segments.every((segment) => segment.clip)) {
+    const clips = segments.map((segment) => segment.clip);
+    const durations = segments.map((segment, i) => segment.durationMs ?? (dryRun ? 0 : durationMs(clips[i])));
+    const plan = planSegments(segments, durations);
+    if (dryRun) return { path: undefined, plan, engine: 'pre-synthesized' };
+    const output = join(mkdtempSync(join(tmpdir(), 'agenttape-narration-')), 'narration.wav');
+    run('ffmpeg', mixArgs(clips, plan, output, { totalMs }));
+    return { path: output, plan, engine: 'pre-synthesized' };
+  }
   if (engine === 'auto') engine = 'kokoro'; // falls back to flite below when unavailable
   let usedEngine = engine;
   let clips;

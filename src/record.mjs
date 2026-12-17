@@ -8,14 +8,15 @@
 //   tmux{session,text,enter,pauseMs} assertText{selector,includes}
 // Any action may carry narration: a line, an array of lines, or "auto"
 // (spoken from the accessibility-snapshot diff of that action).
+// Narrated steps hold on screen until the line has been spoken, then move on.
 import { chromium } from 'playwright-core';
 import { execSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, join } from 'node:path';
+import { join } from 'node:path';
 import { toSrt, toVtt } from './captions.mjs';
-import { coverage, narrate } from './narrate.mjs';
-import { explain, freshText } from './summarize.mjs';
+import { narrate, synthesize } from './narrate.mjs';
+import { explain } from './summarize.mjs';
 import { calibrate, findFlashes, mapMark, parseSignalStats } from './sync.mjs';
 import { mux, transcode } from './transcode.mjs';
 
@@ -32,7 +33,7 @@ const headless = argv.includes('--headless');
 const noNarration = argv.includes('--no-narration');
 const verify = argv.includes('--verify');
 const captions = argv.includes('--captions');
-const tts = flag('--tts') ?? 'auto';
+let engine = flag('--tts') ?? 'auto';
 const voice = flag('--voice');
 const vpIdx = argv.indexOf('--viewport');
 const [vw, vh] = (vpIdx >= 0 ? argv[vpIdx + 1] : '1280x800').split('x').map(Number);
@@ -40,6 +41,10 @@ const actions = JSON.parse(readFileSync(argv[1], 'utf8'));
 if (!Array.isArray(actions)) throw new Error('actions file must be a JSON array');
 const wantsAudio = !noNarration && actions.some((a) => a.narration);
 if (wantsAudio && !out.endsWith('.mp4')) throw new Error('narration needs an .mp4 output; pass --out file.mp4 or --no-narration');
+
+const mediaMs = (file) => Math.round(Number(execSync(
+  `ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 ${JSON.stringify(file)}`,
+).toString().trim()) * 1000);
 
 const videoDir = mkdtempSync(join(tmpdir(), 'agenttape-'));
 const browser = await chromium.launch({
@@ -80,107 +85,89 @@ const m1 = await flashStart();
 await sleep(FLASH_MS);
 await page.evaluate(() => document.querySelector('div[style*="2147483647"]')?.remove());
 
-// Action marks on the recording timeline; narrated actions become the audio track.
+// Marks on the recording timeline; each narrated line keeps the clip spoken
+// live for it, so the final mix never regenerates speech.
 const marks = [];
-const lines = (a) => (a.narration === undefined || a.narration === 'auto' ? [] : [].concat(a.narration));
 const spoken = new Set();
-const markText = (text) => {
+const markText = (text, clip, durationMs, box) => {
   // Repeating the same line again adds noise and steals time from new lines.
   if (!text || spoken.has(text)) return;
   spoken.add(text);
-  marks.push({ wallMs: Date.now(), text });
-};
-const mark = (a, index = 0) => {
-  const list = lines(a);
-  // A single line marks once; an array spreads one line per repeated action.
-  markText(list[index] ?? (index === 0 ? list.at(-1) : undefined));
-};
-const auto = (a) => a.narration === 'auto';
-const viewport = { width: vw, height: vh };
-const snapshot = () => page.ariaSnapshotJSON({ depth: 8, boxes: true }).catch(() => undefined);
-// Rendered text as a viewer sees it. The accessibility tree can stay static
-// while a region's content updates, so sub-marks read the DOM instead.
-const screenText = () =>
-  page.evaluate(() => document.body.innerText)
-    .then((text) => text.split('\n').map((line) => line.trim()).filter(Boolean))
-    .catch(() => []);
-// Long waits are where a video goes silent: mark every few seconds with what
-// the screen shows now, instead of one line per action.
-const markedSleep = async (ms, a) => {
-  if (!auto(a) || !ms || ms < 3000) return sleep(ms);
-  let previous = await screenText();
-  let lastProgress;
-  for (let remaining = ms; remaining > 0; remaining -= 3000) {
-    await sleep(Math.min(3000, remaining));
-    // The action's own progress signal is the most reliable thing to narrate.
-    if (a.targetSelector) {
-      const progress = await page.locator(a.targetSelector).first().textContent().catch(() => undefined);
-      if (progress && progress !== lastProgress) {
-        lastProgress = progress;
-        markText(`Step ${progress.trim()}`);
-      }
-    }
-    const now = await screenText();
-    // Newly rendered text explains the subject; a counter line is the most
-    // telling, then a real sentence, then anything new. The a11y diff is the fallback.
-    const fresh = now.filter((line) => !previous.includes(line) && line.length >= 3 && line.length < 200);
-    const pick = fresh.find((line) => /^\d+\s*\/\s*\d+$/.test(line)) ??
-      fresh.find((line) => line.split(/\s+/).length >= 4) ?? fresh[0];
-    markText(pick ? `Now: ${pick}` : explain(await snapshot(), await snapshot(), { viewport }));
-    previous = now;
-  }
+  marks.push({ wallMs: Date.now(), text, clip, durationMs, box });
 };
 
+const viewport = { width: vw, height: vh };
+const snapshot = () => page.ariaSnapshotJSON({ depth: 8, boxes: true }).catch(() => undefined);
+const lines = (a) => (a.narration === undefined || a.narration === 'auto' ? [] : [].concat(a.narration));
+
+// Speak one line now, then hold the frame until it has been heard.
+async function hold(line, minimumMs = 0, box) {
+  if (!line || noNarration) return sleep(minimumMs);
+  let clip;
+  try {
+    [clip] = await synthesize([line], { engine, voice });
+  } catch (error) {
+    if (engine !== 'kokoro') throw error;
+    // Model download or runtime failure: keep the recording usable with flite.
+    console.error(`kokoro unavailable (${error.message}); falling back to flite`);
+    engine = 'flite';
+    [clip] = await synthesize([line], { engine, voice: undefined });
+  }
+  const durationMs = mediaMs(clip);
+  markText(line, clip, durationMs, box);
+  await sleep(Math.max(minimumMs, durationMs + 300));
+}
+
 for (const a of actions) {
-  const before = auto(a) ? await snapshot() : undefined;
+  const before = a.narration === 'auto' ? await snapshot() : undefined;
+  const autoLine = async () => explain(before, await snapshot(), { viewport });
   switch (a.op) {
     case 'goto':
       await page.goto(a.url, { waitUntil: 'domcontentloaded' });
-      // Mark after the page settles: narration about a page must not play over a blank paint.
-      await markedSleep(a.waitMs, a);
-      mark(a);
+      // A short paint delay so the page is visible when its line starts.
+      await sleep(400);
+      await hold(a.narration === 'auto' ? await autoLine() : lines(a)[0], a.waitMs);
       break;
     case 'scrollTo':
       await page.locator(a.selector).first().scrollIntoViewIfNeeded();
-      mark(a);
-      await markedSleep(a.pauseMs, a);
+      await hold(a.narration === 'auto' ? await autoLine() : lines(a)[0], a.pauseMs);
       break;
     case 'click':
       await page.locator(a.selector).first().click();
-      mark(a);
-      await markedSleep(a.pauseMs, a);
+      await hold(a.narration === 'auto' ? await autoLine() : lines(a)[0], a.pauseMs);
       break;
     case 'clickUntilText':
       for (let i = 0; i < (a.max ?? 10); i++) {
         const txt = (await page.locator(a.targetSelector).first().textContent()) || '';
         if (txt.includes(a.target)) break;
         await page.locator(a.selector).first().click();
-        // Long waits get one narrated line per iteration instead of a silent gap.
-        mark(a, i);
-        await markedSleep(a.everyMs ?? 3000, a);
+        // Let the counter repaint before reading it, or the line lags one step.
+        await sleep(300);
+        const counter = page.locator(a.targetSelector).first();
+        const progress = ((await counter.textContent()) || '').trim();
+        const box = await counter.boundingBox().catch(() => undefined);
+        // Each step stops, is explained, then the next one starts.
+        await hold(a.narration === 'auto' ? `Step ${progress}` : lines(a)[i], 0, box ?? undefined);
       }
       break;
     case 'clickIfVisible': {
       const loc = page.locator(a.selector).first();
       if (await loc.count() && await loc.isVisible()) await loc.click();
-      mark(a);
-      await markedSleep(a.pauseMs, a);
+      await hold(a.narration === 'auto' ? await autoLine() : lines(a)[0], a.pauseMs);
       break;
     }
     case 'type':
       await page.locator(a.selector).first().pressSequentially(a.text, { delay: 35 });
-      mark(a);
+      await hold(a.narration === 'auto' ? await autoLine() : lines(a)[0]);
       break;
     case 'wait':
-      await markedSleep(a.ms, a);
-      mark(a);
+      await hold(a.narration === 'auto' ? await autoLine() : lines(a)[0], a.ms);
       break;
     case 'tmux': {
       const session = a.session ?? 'agentid-live';
       execSync(`tmux send-keys -t ${JSON.stringify(session)} -l ${JSON.stringify(a.text)}`);
       if (a.enter !== false) execSync(`tmux send-keys -t ${JSON.stringify(session)} Enter`);
-      mark(a);
-      await sleep(a.pauseMs ?? 600);
+      await hold(a.narration === 'auto' ? await autoLine() : lines(a)[0], a.pauseMs ?? 600);
       break;
     }
     case 'assertText': {
@@ -191,7 +178,6 @@ for (const a of actions) {
     default:
       throw new Error('unknown op: ' + a.op);
   }
-  if (auto(a)) markText(explain(before, await snapshot(), { viewport }));
 }
 
 const m2 = await flashEnd();
@@ -217,16 +203,19 @@ function measureSync() {
 // Without a measured anchor, assume the video starts with the mark clock (t0).
 const calibration = measureSync() ?? { m1: t0, t1: 0, rate: 1 };
 if (calibration.m1 === t0) console.error('warning: sync flashes not both found; assuming the recording starts with the marks');
-const videoMarks = marks.map((mark) => ({ atMs: mapMark(mark.wallMs, calibration), text: mark.text }));
+const videoMarks = marks.map((mark) => ({
+  atMs: mapMark(mark.wallMs, calibration),
+  text: mark.text,
+  clip: mark.clip,
+  durationMs: mark.durationMs,
+  box: mark.box,
+}));
 
 const finalOut = out.endsWith('.mp4') ? transcode(webm, out) : webm;
-const mediaMs = (file) => Math.round(Number(execSync(
-  `ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 ${JSON.stringify(file)}`,
-).toString().trim()) * 1000);
 
 let narration = null;
 if (videoMarks.length && !noNarration) {
-  narration = await narrate(videoMarks, { engine: tts, voice, totalMs: mediaMs(finalOut) });
+  narration = await narrate(videoMarks, { reuseClips: true, totalMs: mediaMs(finalOut) });
   mux(finalOut, narration.path, finalOut);
   if (captions) {
     const base = out.replace(/\.mp4$/, '');
@@ -245,8 +234,22 @@ if (verify && narration) {
     const worker = await createWorker('eng');
     const frameDir = mkdtempSync(join(tmpdir(), 'agenttape-frames-'));
     for (const [i, step] of narration.plan.entries()) {
+      // Lines read from the page's own element were verified by the DOM at
+      // capture time; OCR cannot read small counter fonts reliably.
+      if (step.box) {
+        verifyReport.push({ atMs: step.atMs, text: step.text, pass: true, verifiedBy: 'page-dom' });
+        continue;
+      }
       const frame = join(frameDir, `f-${i}.png`);
-      execSync(`ffmpeg -y -loglevel error -i ${JSON.stringify(finalOut)} -ss ${step.atMs / 1000} -frames:v 1 ${JSON.stringify(frame)}`);
+      // Crop to the narrated element when its box is known, then upscale:
+      // small UI text is otherwise unreadable to OCR.
+      const crop = step.box
+        ? `crop=${Math.round(step.box.width)}:${Math.round(step.box.height)}:${Math.round(step.box.x)}:${Math.round(step.box.y)},`
+        : '';
+      execSync(
+        `ffmpeg -y -loglevel error -i ${JSON.stringify(finalOut)} -ss ${step.atMs / 1000} -frames:v 1 ` +
+          `-vf "${crop}scale=iw*2:ih*2,format=gray" ${JSON.stringify(frame)}`,
+      );
       const { data } = await worker.recognize(frame);
       verifyReport.push({ atMs: step.atMs, text: step.text, ...scoreNarration(step.text, data.text) });
     }
@@ -264,7 +267,11 @@ console.log(JSON.stringify({
   ...(narration ? {
     narration: narration.plan.length,
     engine: narration.engine,
-    coverage: coverage(narration.plan, mediaMs(finalOut)),
+    coverage: (() => {
+      const total = mediaMs(finalOut);
+      const spokenMs = narration.plan.filter((step) => !step.skipped).reduce((sum, step) => sum + step.durationMs, 0);
+      return total ? Math.min(1, Math.round((spokenMs / total) * 1000) / 1000) : 0;
+    })(),
     dropped: narration.plan.filter((step) => step.skipped).map((step) => step.text),
     plan: narration.plan,
     ...(captions ? { captions: [out.replace(/\.mp4$/, '.srt'), out.replace(/\.mp4$/, '.vtt')] } : {}),

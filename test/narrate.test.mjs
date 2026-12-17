@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { coverage, planSegments, mixArgs, GAP_MS } from '../src/narrate.mjs';
+import { coverage, narrate, planSegments, mixArgs, GAP_MS } from '../src/narrate.mjs';
 
 test('keeps every segment at its mark when narrations do not overlap', () => {
   const plan = planSegments([{ atMs: 0, text: 'a' }, { atMs: 5000, text: 'b' }], [1000, 1000]);
@@ -81,4 +81,14 @@ test('mixArgs leaves skipped clips out of the mix', () => {
   const graph = args[args.indexOf('-filter_complex') + 1];
   assert.doesNotMatch(graph, /\[0:a\]/);
   assert.match(graph, /amix=inputs=1/);
+});
+
+test('narrate reuses pre-synthesized clips instead of speaking again', async () => {
+  // Clips recorded live during the run must be mixed as-is, not regenerated.
+  const result = await narrate(
+    [{ atMs: 0, text: 'a', clip: '/tmp/missing-a.wav' }, { atMs: 2000, text: 'b', clip: '/tmp/missing-b.wav' }],
+    { engine: 'flite', reuseClips: true, dryRun: true },
+  );
+  assert.equal(result.engine, 'pre-synthesized');
+  assert.deepEqual(result.plan.map((p) => p.text), ['a', 'b']);
 });

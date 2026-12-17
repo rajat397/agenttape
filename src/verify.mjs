@@ -24,11 +24,12 @@ const contains = (haystack, token) => {
   return pattern.test(haystack);
 };
 
-// Numbers are compared as substrings so "8" matches inside "08", while
-// "09" still fails against "08 / 08".
+// OCR mangles separators ("03 / 08" -> "03/08", "03 | 08", "03 08"), so each
+// digit group must appear in the screen digits: "8" matches inside "08",
+// while "09" still fails against "08 / 08".
 const hasNumber = (haystack, token) => {
-  const needle = normalize(token).replace(/\s+/g, '');
-  return haystack.replace(/\s+/g, '').includes(needle);
+  const digits = haystack.replace(/\D+/g, '');
+  return (token.match(/\d+/g) ?? []).every((group) => digits.includes(group));
 };
 
 export function scoreNarration(narration, ocr) {
