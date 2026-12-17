@@ -1,10 +1,10 @@
 [
-  {"op":"goto","url":"https://rajat397.github.io/agentid-core/#flow","waitMs":2000,"narration":"This is the agent ID flow page. One action, followed end to end, with a real Go run behind every step."},
-  {"op":"scrollTo","selector":"#journey-begin","narration":"Scroll down to where the journey begins."},
-  {"op":"click","selector":"#journey-begin","pauseMs":4000,"narration":"Begin opens the finished journey: a mandate defined once, before any request."},
-  {"op":"clickUntilText","selector":"#journey-next","target":"08 / 08","targetSelector":"#journey-count","everyMs":5000,"max":10,"narration":"Next advances one generated step at a time, until the counter reads eight of eight."},
-  {"op":"clickIfVisible","selector":"#flow-branch","pauseMs":4000,"narration":"Where the story branches, the alternate path appears inline."},
-  {"op":"clickIfVisible","selector":"#flow-return","pauseMs":2000,"narration":"Return rejoins the main journey."},
-  {"op":"click","selector":"#journey-replay","pauseMs":3000,"narration":"Replay restarts the walkthrough."},
-  {"op":"click","selector":"#journey-pause","pauseMs":2000,"narration":"Pause holds the animation so a step can be read."}
+  {"op": "goto", "url": "https://rajat397.github.io/agentid-core/#flow", "waitMs": 2500, "narration": "The agent ID flow page: one action, followed end to end."},
+  {"op": "scrollTo", "selector": "#journey-begin", "narration": "The journey starts here.", "pauseMs": 2500},
+  {"op": "click", "selector": "#journey-begin", "pauseMs": 4000, "narration": "auto"},
+  {"op": "clickUntilText", "selector": "#journey-next", "target": "08 / 08", "targetSelector": "#journey-count", "everyMs": 5000, "max": 10, "narration": "auto"},
+  {"op": "clickIfVisible", "selector": "#flow-branch", "pauseMs": 4000, "narration": "auto"},
+  {"op": "clickIfVisible", "selector": "#flow-return", "pauseMs": 2000, "narration": "auto"},
+  {"op": "click", "selector": "#journey-replay", "pauseMs": 3000, "narration": "auto"},
+  {"op": "click", "selector": "#journey-pause", "pauseMs": 2000, "narration": "auto"}
 ]

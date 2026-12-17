@@ -7,9 +7,22 @@ test('keeps every segment at its mark when narrations do not overlap', () => {
   assert.deepEqual(plan.map((p) => p.atMs), [0, 5000]);
 });
 
-test('shifts a segment so narrations never overlap', () => {
+test('never shifts a mark: speeds a long clip up to fit instead', () => {
   const plan = planSegments([{ atMs: 0, text: 'a' }, { atMs: 1000, text: 'b' }], [1500, 800]);
-  assert.deepEqual(plan.map((p) => p.atMs), [0, 1500 + GAP_MS]);
+  assert.deepEqual(plan.map((p) => p.atMs), [0, 1000]);
+  assert.equal(plan[0].tempo, 1.35);
+  assert.equal(plan[0].durationMs, Math.round(1500 / 1.35));
+});
+
+test('reports what still overflows after the tempo cap', () => {
+  const plan = planSegments([{ atMs: 0, text: 'a' }, { atMs: 1000, text: 'b' }], [1500, 800]);
+  assert.equal(plan[0].overflowMs, Math.round(1500 / 1.35) - 700);
+});
+
+test('a clip that fits keeps its natural tempo', () => {
+  const plan = planSegments([{ atMs: 0, text: 'a' }, { atMs: 5000, text: 'b' }], [1000, 1000]);
+  assert.equal(plan[0].tempo, 1);
+  assert.equal(plan[0].overflowMs, 0);
 });
 
 test('mixArgs delays each narration by its mark and mixes without normalization', () => {
@@ -31,4 +44,22 @@ test('mixArgs never pads unbounded: without a length the mix ends with the last 
   const args = mixArgs(['/tmp/a.wav'], [{ atMs: 100 }], '/tmp/out.wav');
   const graph = args[args.indexOf('-filter_complex') + 1];
   assert.doesNotMatch(graph, /apad/);
+});
+
+test('a mark before the recording start is clamped, never negative', () => {
+  const plan = planSegments([{ atMs: -400, text: 'a' }], [1000]);
+  assert.equal(plan[0].atMs, 0);
+});
+
+test('mixArgs speeds a clip with atempo when the plan asks for it', () => {
+  const args = mixArgs(['/tmp/a.wav'], [{ atMs: 0, tempo: 1.2 }], '/tmp/out.wav');
+  const graph = args[args.indexOf('-filter_complex') + 1];
+  assert.match(graph, /\[0:a\]atempo=1\.2,adelay=0\|0\[s0\]/);
+});
+
+test('mixArgs normalizes loudness and resamples to 48 kHz', () => {
+  const args = mixArgs(['/tmp/a.wav'], [{ atMs: 0 }], '/tmp/out.wav');
+  const graph = args[args.indexOf('-filter_complex') + 1];
+  assert.match(graph, /loudnorm=I=-16/);
+  assert.match(graph, /aresample=48000/);
 });

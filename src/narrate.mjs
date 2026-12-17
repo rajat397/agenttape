@@ -7,18 +7,21 @@ import { join } from 'node:path';
 
 // Keep a little air between two narrations so they never run together.
 export const GAP_MS = 300;
+export const RATE = 48000;
 
 // segments: [{ atMs, text }] in recording order; durations: synthesized ms.
-// A narration that would overlap the previous one starts after it instead.
-export function planSegments(segments, durations, gapMs = GAP_MS) {
-  const plan = [];
-  let end = 0;
-  for (const [i, segment] of segments.entries()) {
-    const atMs = Math.max(segment.atMs, i === 0 ? 0 : end + gapMs);
-    plan.push({ atMs, text: segment.text, durationMs: durations[i] });
-    end = atMs + durations[i];
-  }
-  return plan;
+// Marks are never moved - moving speech away from its picture is the sync bug.
+// A clip longer than the gap before the next mark is sped up (up to maxTempo)
+// and whatever still overflows is reported so the loss is visible, not silent.
+export function planSegments(segments, durations, gapMs = GAP_MS, maxTempo = 1.35) {
+  return segments.map((segment, i) => {
+    const atMs = Math.max(0, segment.atMs);
+    const next = segments[i + 1]?.atMs;
+    const available = next === undefined ? Infinity : Math.max(0, next - atMs - gapMs);
+    const tempo = durations[i] > available ? Math.min(maxTempo, durations[i] / Math.max(available, 1)) : 1;
+    const durationMs = Math.round(durations[i] / tempo);
+    return { atMs, text: segment.text, durationMs, tempo, overflowMs: Math.max(0, durationMs - available) };
+  });
 }
 
 // ffmpeg args that mix the clips at their marks. Pad only to a known length:
@@ -27,9 +30,13 @@ export function mixArgs(clips, plan, output, { totalMs } = {}) {
   const inputs = clips.flatMap((clip) => ['-i', clip]);
   const pad = totalMs === undefined ? '' : `,apad=whole_dur=${totalMs}ms`;
   const graph = plan
-    .map((step, i) => `[${i}:a]adelay=${step.atMs}|${step.atMs}[s${i}]`)
+    .map((step, i) => {
+      const tempo = step.tempo === undefined || step.tempo === 1 ? '' : `atempo=${step.tempo},`;
+      return `[${i}:a]${tempo}adelay=${step.atMs}|${step.atMs}[s${i}]`;
+    })
     .concat(
-      `${plan.map((_, i) => `[s${i}]`).join('')}amix=inputs=${plan.length}:normalize=0${pad}[mix]`,
+      `${plan.map((_, i) => `[s${i}]`).join('')}amix=inputs=${plan.length}:normalize=0,` +
+        `loudnorm=I=-16:TP=-1.5:LRA=11,aresample=${RATE}${pad}[mix]`,
     )
     .join(';');
   return ['-y', '-loglevel', 'error', ...inputs, '-filter_complex', graph, '-map', '[mix]', output];
@@ -49,24 +56,54 @@ function durationMs(file) {
   return Math.round(Number(probe.stdout.trim()) * 1000);
 }
 
-// One flite clip per text; the text goes through a file so no filter escaping is needed.
-export function synthesize(texts, voice = 'slt', dir = mkdtempSync(join(tmpdir(), 'agenttape-voice-'))) {
+// One clip per text. Text goes through a file so no filter escaping is needed.
+// engine: "kokoro" (natural voices) or "flite" (always available with ffmpeg).
+export async function synthesize(texts, { engine = 'flite', voice, dir } = {}) {
+  const work = dir ?? mkdtempSync(join(tmpdir(), 'agenttape-voice-'));
+  if (engine === 'kokoro') return synthesizeKokoro(texts, voice ?? 'af_heart', work);
   return texts.map((text, i) => {
-    const textFile = join(dir, `line-${i}.txt`);
-    const clip = join(dir, `line-${i}.wav`);
+    const textFile = join(work, `line-${i}.txt`);
+    const clip = join(work, `line-${i}.wav`);
     writeFileSync(textFile, text);
     run('ffmpeg', [
-      '-y', '-loglevel', 'error', '-f', 'lavfi', '-i', `flite=textfile=${textFile}:voice=${voice}`, clip,
+      '-y', '-loglevel', 'error', '-f', 'lavfi', '-i', `flite=textfile=${textFile}:voice=${voice ?? 'slt'}`, clip,
     ]);
     return clip;
   });
 }
 
-// segments: [{ atMs, text }] -> mixed narration wav path; totalMs bounds the pad.
-export function narrate(segments, voice = 'slt', { totalMs } = {}) {
-  const clips = synthesize(segments.map((segment) => segment.text), voice);
+async function synthesizeKokoro(texts, voice, dir) {
+  const { KokoroTTS } = await import('kokoro-js');
+  const tts = await KokoroTTS.from_pretrained('onnx-community/Kokoro-82M-v1.0-ONNX', {
+    dtype: 'q8',
+    device: 'cpu',
+  });
+  const clips = [];
+  for (const [i, text] of texts.entries()) {
+    const audio = await tts.generate(text, { voice });
+    const clip = join(dir, `line-${i}.wav`);
+    await audio.save(clip);
+    clips.push(clip);
+  }
+  return clips;
+}
+
+// segments: [{ atMs, text }] -> { path, plan, sidecar-ready }; totalMs bounds the pad.
+export async function narrate(segments, { voice, engine = 'auto', totalMs } = {}) {
+  if (engine === 'auto') engine = 'kokoro'; // falls back to flite below when unavailable
+  let usedEngine = engine;
+  let clips;
+  try {
+    clips = await synthesize(segments.map((segment) => segment.text), { engine, voice });
+  } catch (error) {
+    if (engine !== 'kokoro') throw error;
+    // Model download or runtime failure: keep the recording usable with flite.
+    console.error(`kokoro unavailable (${error.message}); falling back to flite`);
+    usedEngine = 'flite';
+    clips = await synthesize(segments.map((segment) => segment.text), { engine: 'flite', voice: undefined });
+  }
   const plan = planSegments(segments, clips.map(durationMs));
   const output = join(mkdtempSync(join(tmpdir(), 'agenttape-narration-')), 'narration.wav');
   run('ffmpeg', mixArgs(clips, plan, output, { totalMs }));
-  return { path: output, plan };
+  return { path: output, plan, engine: usedEngine };
 }

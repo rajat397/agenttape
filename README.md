@@ -32,9 +32,20 @@ the audio explains what is on screen while it happens:
     {"op":"click","selector":"#journey-begin","pauseMs":4000,
      "narration":"Begin opens the finished journey."}
 
-Options: `--voice <name>` (flite voice, default `slt`) and
-`--no-narration`. Narration needs an `.mp4` output. Lines that would
-overlap are shifted apart and the shift is reported in the run output.
+Options: `--voice <name>`, `--tts kokoro|flite|auto` (auto prefers
+Kokoro-82M via `kokoro-js`, falling back to ffmpeg `flite`),
+`--no-narration`, `--captions` (writes `.srt` and `.vtt` beside the MP4),
+and `--verify` (OCRs the frame at each mark with `tesseract.js` when it is
+installed, and checks the narration against it). Narration needs an
+`.mp4` output.
+
+`narration` may also be `"auto"`: the line is then spoken from the
+accessibility-snapshot diff of that action, filtered to what is in the
+viewport. Marks are taken after each action and mapped onto the video
+through a recorded flash marker (`sync.rate` in the output is the measured
+video rate), so audio does not drift from the picture. A clip longer than
+the gap before the next mark is sped up (up to 1.35x) and any remaining
+overflow is listed under `overflow` instead of silently shifting the cue.
 
 ## Honesty bounds
 
