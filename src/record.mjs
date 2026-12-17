@@ -3,7 +3,7 @@
 //   [--headless] [--viewport WxH] [--no-narration] [--tts kokoro|flite|auto]
 //   [--voice NAME] [--verify] [--captions]
 // Actions: goto{url,waitMs} scrollTo{selector,pauseMs} click{selector,pauseMs}
-//   clickUntilText{selector,target,targetSelector,everyMs,max}
+//   clickUntilText{selector,target,targetSelector,everyMs,max} clickRepeat{selector,times}
 //   clickIfVisible{selector,pauseMs} type{selector,text} wait{ms}
 //   tmux{session,text,enter,pauseMs} assertText{selector,includes}
 // Any action may carry narration: a line, an array of lines, or "auto"
@@ -141,19 +141,34 @@ for (const a of actions) {
         const txt = (await page.locator(a.targetSelector).first().textContent()) || '';
         if (txt.includes(a.target)) break;
         await page.locator(a.selector).first().click();
-        // Let the counter repaint before reading it, or the line lags one step.
+        // Let the new step paint before it is explained.
         await sleep(300);
-        const counter = page.locator(a.targetSelector).first();
-        const progress = ((await counter.textContent()) || '').trim();
-        const box = await counter.boundingBox().catch(() => undefined);
-        // Each step stops, is explained, then the next one starts.
-        await hold(a.narration === 'auto' ? `Step ${progress}` : lines(a)[i], 0, box ?? undefined);
+        if (a.narration === 'auto') {
+          const counter = page.locator(a.targetSelector).first();
+          const progress = ((await counter.textContent()) || '').trim();
+          const box = await counter.boundingBox().catch(() => undefined);
+          await hold(`Step ${progress}`, 0, box ?? undefined);
+        } else {
+          // Each step stops, is explained, then the next one starts.
+          await hold(lines(a)[i]);
+        }
+      }
+      break;
+    case 'clickRepeat':
+      // A fixed number of clicks: one script line per click, no counter races.
+      for (let i = 0; i < a.times; i++) {
+        await page.locator(a.selector).first().click();
+        await sleep(300);
+        await hold(lines(a)[i]);
       }
       break;
     case 'clickIfVisible': {
       const loc = page.locator(a.selector).first();
-      if (await loc.count() && await loc.isVisible()) await loc.click();
-      await hold(a.narration === 'auto' ? await autoLine() : lines(a)[0], a.pauseMs);
+      const clicked = (await loc.count()) && (await loc.isVisible());
+      if (clicked) await loc.click();
+      // Never narrate a click that did not happen.
+      if (clicked) await hold(a.narration === 'auto' ? await autoLine() : lines(a)[0], a.pauseMs);
+      else await sleep(a.pauseMs);
       break;
     }
     case 'type':

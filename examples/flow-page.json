@@ -1,10 +1,21 @@
 [
-  {"op": "goto", "url": "https://rajat397.github.io/agentid-core/#flow", "waitMs": 2500, "narration": "The agent ID flow page: one action, followed end to end."},
-  {"op": "scrollTo", "selector": "#journey-begin", "narration": "The journey starts here.", "pauseMs": 2500},
-  {"op": "click", "selector": "#journey-begin", "pauseMs": 4000, "narration": "auto"},
-  {"op": "clickUntilText", "selector": "#journey-next", "target": "08 / 08", "targetSelector": "#journey-count", "everyMs": 5000, "max": 10, "narration": "auto"},
-  {"op": "clickIfVisible", "selector": "#flow-branch", "pauseMs": 4000, "narration": "auto"},
-  {"op": "clickIfVisible", "selector": "#flow-return", "pauseMs": 2000, "narration": "auto"},
-  {"op": "click", "selector": "#journey-replay", "pauseMs": 3000, "narration": "auto"},
-  {"op": "click", "selector": "#journey-pause", "pauseMs": 2000, "narration": "auto"}
+  {"op":"goto","url":"https://rajat397.github.io/agentid-core/#flow","waitMs":2500,"narration":"The agent ID flow: one purchase, followed end to end."},
+  {"op":"scrollTo","selector":"#journey-begin","pauseMs":1500,"narration":"Scroll to where the journey begins."},
+  {"op":"click","selector":"#journey-begin","pauseMs":300},
+  {"op":"click","selector":"#journey-pause","pauseMs":200,"narration":"The journey auto-plays, so pause it and walk it step by step."},
+  {"op":"wait","ms":0,"narration":"A person asks an agent to buy ad credit. Asking is not permission: authority must be handed over, signed."},
+  {"op":"clickRepeat","selector":"#journey-next","times":4,"narration":[
+    "The issuer signs a permission slip: who, what, how much, until when - with both old and new cryptography.",
+    "The agent gets that slip and a key, but never the master key: it can ask, it cannot pay by itself.",
+    "A checkpoint rewrites the tool call into a standard envelope, and its own facts override the agent's.",
+    "A local judge checks signatures, limits and expiry against a signed rulebook - no call home."
+  ]},
+  {"op":"clickIfVisible","selector":"#flow-branch","pauseMs":1500,"narration":"The blocked branch: fifteen hundred dollars without a co-sign is held, not spent - a reviewer gets an approval request."},
+  {"op":"clickIfVisible","selector":"#flow-return","pauseMs":1500,"narration":"Back on the allowed path."},
+  {"op":"clickRepeat","selector":"#journey-next","times":3,"narration":[
+    "Only an allow reaches the shop. A denial sends nothing downstream, yet still writes a receipt.",
+    "Every decision becomes a signed receipt: what was asked, what was decided, and by whom.",
+    "The auditor takes all receipts home and checks them offline: the loop closes without us."
+  ]},
+  {"op":"click","selector":"#journey-replay","pauseMs":1500,"narration":"Replay restarts; pause holds any step to read."}
 ]
