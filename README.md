@@ -8,6 +8,12 @@ agent (or a developer driving one) actually executed: a headed browser
 window, driven by a JSON action script, captured from the renderer's own
 frames — not from OS screen pixels — and transcoded to MP4.
 
+## For agents
+
+`AGENTS.md` is the operating contract for an agent driving the recorder;
+`docs/LEARNINGS.md` records what works, what was rejected and why, so dead
+ends are not repeated.
+
 ## Status
 
 MVP skeleton. Not yet released. See `docs/RUNBOOK.md` for the capture
