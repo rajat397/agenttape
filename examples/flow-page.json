@@ -1,0 +1,10 @@
+[
+  {"op":"goto","url":"https://rajat397.github.io/agentid-core/#flow","waitMs":2000},
+  {"op":"scrollTo","selector":"#journey-begin"},
+  {"op":"click","selector":"#journey-begin","pauseMs":4000},
+  {"op":"clickUntilText","selector":"#journey-next","target":"08 / 08","targetSelector":"#journey-count","everyMs":5000,"max":10},
+  {"op":"clickIfVisible","selector":"#flow-branch","pauseMs":4000},
+  {"op":"clickIfVisible","selector":"#flow-return","pauseMs":2000},
+  {"op":"click","selector":"#journey-replay","pauseMs":3000},
+  {"op":"click","selector":"#journey-pause","pauseMs":2000}
+]

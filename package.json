@@ -1,0 +1,19 @@
+{
+  "name": "agenttape",
+  "version": "0.1.0",
+  "description": "Record what your agent did: browser + terminal workflows as one MP4.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "bin": {
+    "agenttape": "./src/record.mjs"
+  },
+  "scripts": {
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "playwright-core": ">=1.40"
+  }
+}
