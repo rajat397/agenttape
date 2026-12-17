@@ -20,8 +20,18 @@ export function planSegments(segments, durations, gapMs = GAP_MS, maxTempo = 1.3
     const available = next === undefined ? Infinity : Math.max(0, next - atMs - gapMs);
     const tempo = durations[i] > available ? Math.min(maxTempo, durations[i] / Math.max(available, 1)) : 1;
     const durationMs = Math.round(durations[i] / tempo);
-    return { atMs, text: segment.text, durationMs, tempo, overflowMs: Math.max(0, durationMs - available) };
+    const overflowMs = Math.max(0, durationMs - available);
+    // A line that cannot fit even at max speed is dropped, not played over
+    // the next one: overlapping speech is worse than a short silence.
+    return { atMs, text: segment.text, durationMs, tempo, overflowMs, skipped: overflowMs > 0 };
   });
+}
+
+// Share of the recording that actually has speech; silence is visible, not implied.
+export function coverage(plan, totalMs) {
+  if (!totalMs) return 0;
+  const spoken = plan.filter((step) => !step.skipped).reduce((sum, step) => sum + step.durationMs, 0);
+  return Math.min(1, Math.round((spoken / totalMs) * 1000) / 1000);
 }
 
 // ffmpeg args that mix the clips at their marks. Pad only to a known length:
@@ -29,13 +39,14 @@ export function planSegments(segments, durations, gapMs = GAP_MS, maxTempo = 1.3
 export function mixArgs(clips, plan, output, { totalMs } = {}) {
   const inputs = clips.flatMap((clip) => ['-i', clip]);
   const pad = totalMs === undefined ? '' : `,apad=whole_dur=${totalMs}ms`;
-  const graph = plan
-    .map((step, i) => {
+  const kept = plan.map((step, i) => ({ step, i })).filter(({ step }) => !step.skipped);
+  const graph = kept
+    .map(({ step, i }) => {
       const tempo = step.tempo === undefined || step.tempo === 1 ? '' : `atempo=${step.tempo},`;
       return `[${i}:a]${tempo}adelay=${step.atMs}|${step.atMs}[s${i}]`;
     })
     .concat(
-      `${plan.map((_, i) => `[s${i}]`).join('')}amix=inputs=${plan.length}:normalize=0,` +
+      `${kept.map(({ i }) => `[s${i}]`).join('')}amix=inputs=${kept.length}:normalize=0,` +
         `loudnorm=I=-16:TP=-1.5:LRA=11,aresample=${RATE}${pad}[mix]`,
     )
     .join(';');

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { flatten, diff, sentence } from '../src/summarize.mjs';
+import { explain, flatten, diff, freshText, headline, sentence, visibleText } from '../src/summarize.mjs';
 
 const snap = (children) => ({ root: { role: 'WebArea', name: 'Page', children } });
 
@@ -56,4 +56,34 @@ test('flatten drops nodes outside the viewport when boxes are known', () => {
   ]);
   const flat = flatten(snapshot, { viewport: { width: 1280, height: 800 } });
   assert.deepEqual(flat.map((n) => n.name), ['Page', 'Visible', 'NoBox']);
+});
+
+test('explain prefers the newly shown heading over widget state', () => {
+  const before = snap([{ role: 'button', name: 'Next', disabled: false }]);
+  const after = snap([{ role: 'heading', name: 'Delegation certificate' }, { role: 'button', name: 'Next', disabled: true }]);
+  assert.equal(explain(before, after), 'Now showing "Delegation certificate".');
+});
+
+test('explain falls back to the current headline when only state changed', () => {
+  const before = snap([{ role: 'heading', name: 'Evidence bundle' }, { role: 'button', name: 'Next' }]);
+  const after = snap([{ role: 'heading', name: 'Evidence bundle' }, { role: 'button', name: 'Next', disabled: true }]);
+  assert.equal(explain(before, after), 'On screen: "Evidence bundle".');
+});
+
+test('visibleText lists what is readable, in document order', () => {
+  const snapshot = snap([
+    { role: 'heading', name: 'Journey' },
+    { role: 'paragraph', text: 'A principal signs a mandate.' },
+    { role: 'button', name: 'Next' },
+    { role: 'button', name: 'Below', box: { x: 0, y: 900, width: 10, height: 10 } },
+  ]);
+  assert.deepEqual(visibleText(snapshot, { viewport: { width: 1280, height: 800 } }), [
+    'Page', 'Journey', 'A principal signs a mandate.', 'Next',
+  ]);
+});
+
+test('freshText lists only text that was not on screen before', () => {
+  const before = snap([{ role: 'heading', name: 'Journey' }]);
+  const after = snap([{ role: 'heading', name: 'Journey' }, { role: 'paragraph', text: 'A delegation certificate is issued.' }]);
+  assert.deepEqual(freshText(before, after), ['A delegation certificate is issued.']);
 });

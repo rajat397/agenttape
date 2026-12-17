@@ -14,8 +14,8 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { toSrt, toVtt } from './captions.mjs';
-import { narrate } from './narrate.mjs';
-import { diff, sentence } from './summarize.mjs';
+import { coverage, narrate } from './narrate.mjs';
+import { explain, freshText } from './summarize.mjs';
 import { calibrate, findFlashes, mapMark, parseSignalStats } from './sync.mjs';
 import { mux, transcode } from './transcode.mjs';
 
@@ -61,33 +61,75 @@ const FLASH = `
     position: 'fixed', inset: '0', background: '#ff00ff', zIndex: '2147483647', pointerEvents: 'none',
   });
   document.body.appendChild(flash);`;
+const FLASH_MS = 500;
 const flashStart = async () => {
   await page.evaluate(FLASH);
   return Date.now();
 };
 const flashEnd = async () => {
   const wallMs = await flashStart();
-  await sleep(300);
+  await sleep(FLASH_MS);
   return wallMs;
 };
 
 // A magenta flash at a known wall-clock instant is the only sync anchor
-// Playwright exposes (it has no video start timestamp).
+// Playwright exposes (it has no video start timestamp). The first frames can
+// predate the flash, so give the recorder time to start before flashing.
+await sleep(500);
 const m1 = await flashStart();
-await sleep(300);
+await sleep(FLASH_MS);
 await page.evaluate(() => document.querySelector('div[style*="2147483647"]')?.remove());
 
 // Action marks on the recording timeline; narrated actions become the audio track.
 const marks = [];
 const lines = (a) => (a.narration === undefined || a.narration === 'auto' ? [] : [].concat(a.narration));
-const markText = (text) => text && marks.push({ wallMs: Date.now(), text });
+const spoken = new Set();
+const markText = (text) => {
+  // Repeating the same line again adds noise and steals time from new lines.
+  if (!text || spoken.has(text)) return;
+  spoken.add(text);
+  marks.push({ wallMs: Date.now(), text });
+};
 const mark = (a, index = 0) => {
   const list = lines(a);
   // A single line marks once; an array spreads one line per repeated action.
   markText(list[index] ?? (index === 0 ? list.at(-1) : undefined));
 };
 const auto = (a) => a.narration === 'auto';
+const viewport = { width: vw, height: vh };
 const snapshot = () => page.ariaSnapshotJSON({ depth: 8, boxes: true }).catch(() => undefined);
+// Rendered text as a viewer sees it. The accessibility tree can stay static
+// while a region's content updates, so sub-marks read the DOM instead.
+const screenText = () =>
+  page.evaluate(() => document.body.innerText)
+    .then((text) => text.split('\n').map((line) => line.trim()).filter(Boolean))
+    .catch(() => []);
+// Long waits are where a video goes silent: mark every few seconds with what
+// the screen shows now, instead of one line per action.
+const markedSleep = async (ms, a) => {
+  if (!auto(a) || !ms || ms < 3000) return sleep(ms);
+  let previous = await screenText();
+  let lastProgress;
+  for (let remaining = ms; remaining > 0; remaining -= 3000) {
+    await sleep(Math.min(3000, remaining));
+    // The action's own progress signal is the most reliable thing to narrate.
+    if (a.targetSelector) {
+      const progress = await page.locator(a.targetSelector).first().textContent().catch(() => undefined);
+      if (progress && progress !== lastProgress) {
+        lastProgress = progress;
+        markText(`Step ${progress.trim()}`);
+      }
+    }
+    const now = await screenText();
+    // Newly rendered text explains the subject; a counter line is the most
+    // telling, then a real sentence, then anything new. The a11y diff is the fallback.
+    const fresh = now.filter((line) => !previous.includes(line) && line.length >= 3 && line.length < 200);
+    const pick = fresh.find((line) => /^\d+\s*\/\s*\d+$/.test(line)) ??
+      fresh.find((line) => line.split(/\s+/).length >= 4) ?? fresh[0];
+    markText(pick ? `Now: ${pick}` : explain(await snapshot(), await snapshot(), { viewport }));
+    previous = now;
+  }
+};
 
 for (const a of actions) {
   const before = auto(a) ? await snapshot() : undefined;
@@ -95,18 +137,18 @@ for (const a of actions) {
     case 'goto':
       await page.goto(a.url, { waitUntil: 'domcontentloaded' });
       // Mark after the page settles: narration about a page must not play over a blank paint.
-      await sleep(a.waitMs);
+      await markedSleep(a.waitMs, a);
       mark(a);
       break;
     case 'scrollTo':
       await page.locator(a.selector).first().scrollIntoViewIfNeeded();
       mark(a);
-      await sleep(a.pauseMs);
+      await markedSleep(a.pauseMs, a);
       break;
     case 'click':
       await page.locator(a.selector).first().click();
       mark(a);
-      await sleep(a.pauseMs);
+      await markedSleep(a.pauseMs, a);
       break;
     case 'clickUntilText':
       for (let i = 0; i < (a.max ?? 10); i++) {
@@ -115,14 +157,14 @@ for (const a of actions) {
         await page.locator(a.selector).first().click();
         // Long waits get one narrated line per iteration instead of a silent gap.
         mark(a, i);
-        await sleep(a.everyMs ?? 3000);
+        await markedSleep(a.everyMs ?? 3000, a);
       }
       break;
     case 'clickIfVisible': {
       const loc = page.locator(a.selector).first();
       if (await loc.count() && await loc.isVisible()) await loc.click();
       mark(a);
-      await sleep(a.pauseMs);
+      await markedSleep(a.pauseMs, a);
       break;
     }
     case 'type':
@@ -130,7 +172,7 @@ for (const a of actions) {
       mark(a);
       break;
     case 'wait':
-      await sleep(a.ms);
+      await markedSleep(a.ms, a);
       mark(a);
       break;
     case 'tmux': {
@@ -149,7 +191,7 @@ for (const a of actions) {
     default:
       throw new Error('unknown op: ' + a.op);
   }
-  if (auto(a)) markText(sentence(diff(before, await snapshot(), { viewport: { width: vw, height: vh } })));
+  if (auto(a)) markText(explain(before, await snapshot(), { viewport }));
 }
 
 const m2 = await flashEnd();
@@ -167,13 +209,14 @@ function measureSync() {
       `-vf "signalstats,metadata=print:key=lavfi.signalstats.UAVG:file=${statsFile}" -an -f null -`,
   );
   const flashes = findFlashes(parseSignalStats(readFileSync(statsFile, 'utf8')));
-  const first = flashes.length ? { wallMs: m1, ptsTime: flashes[0] } : undefined;
-  const last = flashes.length > 1 ? { wallMs: m2, ptsTime: flashes.at(-1) } : undefined;
-  return calibrate({ first, second: last });
+  // Pair only when both flashes were seen: a lone flash is ambiguous.
+  if (flashes.length < 2) return undefined;
+  return calibrate({ first: { wallMs: m1, ptsTime: flashes[0] }, second: { wallMs: m2, ptsTime: flashes.at(-1) } });
 }
 
-const calibration = measureSync() ?? { m1: 0, t1: 0, rate: 1 };
-if (calibration.m1 === 0) console.error('warning: no sync flash found; assuming the recording starts with the marks');
+// Without a measured anchor, assume the video starts with the mark clock (t0).
+const calibration = measureSync() ?? { m1: t0, t1: 0, rate: 1 };
+if (calibration.m1 === t0) console.error('warning: sync flashes not both found; assuming the recording starts with the marks');
 const videoMarks = marks.map((mark) => ({ atMs: mapMark(mark.wallMs, calibration), text: mark.text }));
 
 const finalOut = out.endsWith('.mp4') ? transcode(webm, out) : webm;
@@ -221,7 +264,8 @@ console.log(JSON.stringify({
   ...(narration ? {
     narration: narration.plan.length,
     engine: narration.engine,
-    overflow: narration.plan.filter((step) => step.overflowMs > 0).map((step) => ({ text: step.text, overflowMs: step.overflowMs })),
+    coverage: coverage(narration.plan, mediaMs(finalOut)),
+    dropped: narration.plan.filter((step) => step.skipped).map((step) => step.text),
     plan: narration.plan,
     ...(captions ? { captions: [out.replace(/\.mp4$/, '.srt'), out.replace(/\.mp4$/, '.vtt')] } : {}),
   } : {}),

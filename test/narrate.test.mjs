@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { planSegments, mixArgs, GAP_MS } from '../src/narrate.mjs';
+import { coverage, planSegments, mixArgs, GAP_MS } from '../src/narrate.mjs';
 
 test('keeps every segment at its mark when narrations do not overlap', () => {
   const plan = planSegments([{ atMs: 0, text: 'a' }, { atMs: 5000, text: 'b' }], [1000, 1000]);
@@ -62,4 +62,23 @@ test('mixArgs normalizes loudness and resamples to 48 kHz', () => {
   const graph = args[args.indexOf('-filter_complex') + 1];
   assert.match(graph, /loudnorm=I=-16/);
   assert.match(graph, /aresample=48000/);
+});
+
+test('coverage is spoken time over the whole recording', () => {
+  assert.equal(coverage([{ durationMs: 1000 }, { durationMs: 500 }], 3000), 0.5);
+  assert.equal(coverage([], 3000), 0);
+});
+
+test('a line that cannot fit even at max tempo is skipped, not overlapped', () => {
+  const plan = planSegments([{ atMs: 0, text: 'long' }, { atMs: 1000, text: 'b' }], [5000, 800]);
+  assert.equal(plan[0].skipped, true);
+  assert.equal(plan[1].skipped, false);
+});
+
+test('mixArgs leaves skipped clips out of the mix', () => {
+  const plan = planSegments([{ atMs: 0, text: 'long' }, { atMs: 1000, text: 'b' }], [5000, 800]);
+  const args = mixArgs(['/tmp/a.wav', '/tmp/b.wav'], plan, '/tmp/out.wav');
+  const graph = args[args.indexOf('-filter_complex') + 1];
+  assert.doesNotMatch(graph, /\[0:a\]/);
+  assert.match(graph, /amix=inputs=1/);
 });

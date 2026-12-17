@@ -64,3 +64,38 @@ export function sentence(result) {
   if (removed) return `${label(removed)} disappeared.`;
   return 'The page stayed the same.';
 }
+
+// What is readable on screen right now, in document order.
+export function visibleText(snapshot, options = {}) {
+  return flatten(snapshot, options)
+    .map((node) => node.text || node.name)
+    .filter(Boolean);
+}
+
+// The page's own headline: first heading, else first multi-word text.
+export function headline(snapshot, options = {}) {
+  const flat = flatten(snapshot, options);
+  const heading = flat.find((node) => node.role === 'heading' && node.name);
+  if (heading) return heading.name;
+  const text = flat.find((node) => (node.text || node.name).trim().split(/\s+/).length >= 4);
+  return text && (text.text || text.name);
+}
+
+// One spoken line for an action: content first, widget state last.
+export function explain(before, after, options = {}) {
+  const result = diff(before, after, options);
+  if (result.counters.length) return `The counter moved to ${result.counters[0].to}.`;
+  const heading = result.appeared.find((node) => node.role === 'heading' && node.name);
+  if (heading) return `Now showing "${heading.name}".`;
+  const region = result.appeared.find((node) => REGIONS.has(node.role) && node.name);
+  if (region) return `A ${region.role} "${region.name}" appeared.`;
+  const current = headline(after, options);
+  if (current) return `On screen: "${current}".`;
+  return sentence(result);
+}
+
+// On-screen text that was not there before: the most direct thing to narrate.
+export function freshText(before, after, options = {}) {
+  const old = new Set(visibleText(before, options));
+  return visibleText(after, options).filter((text) => !old.has(text));
+}
