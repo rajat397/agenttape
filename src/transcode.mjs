@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process';
+import { existsSync, renameSync, rmSync } from 'node:fs';
 
 export function ffmpegArgs(input, output) {
   return ['-y', '-loglevel', 'error', '-i', input,
@@ -12,5 +13,24 @@ export function transcode(input, output) {
   }
   const r = spawnSync('ffmpeg', ffmpegArgs(input, output), { encoding: 'utf8' });
   if (r.status !== 0) throw new Error(`ffmpeg transcode failed: ${r.stderr || r.stdout}`);
+  return output;
+}
+
+// Remux a narration track onto an already-transcoded mp4, copying the video.
+export function muxArgs(video, audio, output) {
+  return ['-y', '-loglevel', 'error', '-i', video, '-i', audio,
+    '-map', '0:v', '-map', '1:a', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '128k',
+    '-shortest', '-movflags', '+faststart', output];
+}
+
+export function mux(video, audio, output) {
+  // ffmpeg refuses to write over its own input, so mux beside it and swap.
+  const target = video === output ? `${output}.mix.mp4` : output;
+  const r = spawnSync('ffmpeg', muxArgs(video, audio, target), { encoding: 'utf8' });
+  if (r.status !== 0) {
+    if (existsSync(target) && target !== output) rmSync(target);
+    throw new Error(`ffmpeg mux failed: ${r.stderr || r.stdout}`);
+  }
+  if (target !== output) renameSync(target, output);
   return output;
 }

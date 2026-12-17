@@ -9,7 +9,8 @@ import { execSync } from 'node:child_process';
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { transcode } from './transcode.mjs';
+import { narrate } from './narrate.mjs';
+import { mux, transcode } from './transcode.mjs';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms ?? 0));
 const argv = process.argv.slice(2);
@@ -20,6 +21,9 @@ if (argv[0] !== 'record' || !argv[1]) {
 const outIdx = argv.indexOf('--out');
 const out = outIdx >= 0 ? argv[outIdx + 1] : 'agenttape-output.mp4';
 const headless = argv.includes('--headless');
+const noNarration = argv.includes('--no-narration');
+const voiceIdx = argv.indexOf('--voice');
+const voice = voiceIdx >= 0 ? argv[voiceIdx + 1] : 'slt';
 const vpIdx = argv.indexOf('--viewport');
 const [vw, vh] = (vpIdx >= 0 ? argv[vpIdx + 1] : '1280x800').split('x').map(Number);
 const actions = JSON.parse(readFileSync(argv[1], 'utf8'));
@@ -36,7 +40,11 @@ const context = await browser.newContext({
 });
 const page = await context.newPage();
 
+// Action marks on the recording timeline; narrated actions become the audio track.
+const started = Date.now();
+const marks = [];
 for (const a of actions) {
+  if (a.narration) marks.push({ atMs: Date.now() - started, text: a.narration });
   switch (a.op) {
     case 'goto':
       await page.goto(a.url, { waitUntil: 'domcontentloaded' });
@@ -91,5 +99,16 @@ const webm = await page.video().path().catch(() => null);
 await context.close();
 await browser.close();
 if (!webm) throw new Error('no video produced (was the context closed?)');
+if (marks.length && !noNarration && !out.endsWith('.mp4')) {
+  throw new Error('narration needs an .mp4 output; pass --out file.mp4 or --no-narration');
+}
 const finalOut = out.endsWith('.mp4') ? transcode(webm, out) : webm;
-console.log(JSON.stringify({ video: finalOut, source: webm, actions: actions.length }));
+const mediaMs = (file) => Math.round(Number(execSync(
+  `ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 ${JSON.stringify(file)}`,
+).toString().trim()) * 1000);
+const narration = marks.length && !noNarration ? narrate(marks, voice, { totalMs: mediaMs(finalOut) }) : null;
+if (narration) mux(finalOut, narration.path, finalOut);
+console.log(JSON.stringify({
+  video: finalOut, source: webm, actions: actions.length,
+  ...(narration ? { narration: marks.length, voice, plan: narration.plan } : {}),
+}));

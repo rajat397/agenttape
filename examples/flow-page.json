@@ -1,10 +1,10 @@
 [
-  {"op":"goto","url":"https://rajat397.github.io/agentid-core/#flow","waitMs":2000},
-  {"op":"scrollTo","selector":"#journey-begin"},
-  {"op":"click","selector":"#journey-begin","pauseMs":4000},
-  {"op":"clickUntilText","selector":"#journey-next","target":"08 / 08","targetSelector":"#journey-count","everyMs":5000,"max":10},
-  {"op":"clickIfVisible","selector":"#flow-branch","pauseMs":4000},
-  {"op":"clickIfVisible","selector":"#flow-return","pauseMs":2000},
-  {"op":"click","selector":"#journey-replay","pauseMs":3000},
-  {"op":"click","selector":"#journey-pause","pauseMs":2000}
+  {"op":"goto","url":"https://rajat397.github.io/agentid-core/#flow","waitMs":2000,"narration":"This is the agent ID flow page. One action, followed end to end, with a real Go run behind every step."},
+  {"op":"scrollTo","selector":"#journey-begin","narration":"Scroll down to where the journey begins."},
+  {"op":"click","selector":"#journey-begin","pauseMs":4000,"narration":"Begin opens the finished journey: a mandate defined once, before any request."},
+  {"op":"clickUntilText","selector":"#journey-next","target":"08 / 08","targetSelector":"#journey-count","everyMs":5000,"max":10,"narration":"Next advances one generated step at a time, until the counter reads eight of eight."},
+  {"op":"clickIfVisible","selector":"#flow-branch","pauseMs":4000,"narration":"Where the story branches, the alternate path appears inline."},
+  {"op":"clickIfVisible","selector":"#flow-return","pauseMs":2000,"narration":"Return rejoins the main journey."},
+  {"op":"click","selector":"#journey-replay","pauseMs":3000,"narration":"Replay restarts the walkthrough."},
+  {"op":"click","selector":"#journey-pause","pauseMs":2000,"narration":"Pause holds the animation so a step can be read."}
 ]

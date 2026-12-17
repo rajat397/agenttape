@@ -39,7 +39,9 @@ What happens: headed Chromium launches (visible), opens the page, waits 2 s
 (quiet head), executes the JSON actions (clicks pause ~4-5 s per step so a
 viewer can read), waits 2 s (quiet tail), closes the context (this flushes
 the webm - skipping it loses the file), then transcodes webm -> mp4 with
-ffmpeg (`-movflags +faststart -pix_fmt yuv420p`). Missing ffmpeg fails loudly.
+ffmpeg (`-movflags +faststart -pix_fmt yuv420p`). Actions with a
+`narration` line get spoken audio mixed at their marks and muxed as AAC
+(`--voice`, `--no-narration` to opt out). Missing ffmpeg fails loudly.
 
 For terminal workflows, serve a tmux session via gotty
 (`gotty -a 127.0.0.1 -p 18099 -w tmux attach -t agentid-live`), point the
@@ -59,6 +61,11 @@ recorder at `http://127.0.0.1:18099/`, and drive typing with `tmux` actions
     # OCR the MP4 (e.g. with tesseract.js via a small node script) and grep
     # for expected strings; mid-typing variants are positive evidence of
     # real-time typing. Then a human watches the MP4 (criterion 5).
+
+    # Narrated runs: audio stream present, aligned, not silent.
+    ffprobe -v error -show_entries stream=codec_type,codec_name,duration \
+      -of default=noprint_wrappers=1 flow-demo.mp4
+    ffmpeg -hide_banner -i flow-demo.mp4 -af astats -f null - 2>&1 | grep "RMS level"
 
 ## Troubleshooting
 
