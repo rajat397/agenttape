@@ -57,9 +57,11 @@ runs:
     - name: Install agenttape
       shell: bash
       run: |
-        npm install --global "$GITHUB_ACTION_PATH"
-        # npm's global bin is not always on PATH, and GITHUB_PATH does not reach
-        # the remaining steps of this same action; later steps use it explicitly.
+        npm install --global --install-links "$GITHUB_ACTION_PATH"
+        # --install-links copies the package instead of symlinking the checkout,
+        # so its dependencies resolve from the global tree. npm's global bin is
+        # not always on PATH, and GITHUB_PATH does not reach the remaining steps
+        # of this same action; later steps use it explicitly.
         "$(npm prefix -g)/bin/agenttape" --help >/dev/null
 
     - name: Ensure ffmpeg
