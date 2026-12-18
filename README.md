@@ -11,8 +11,11 @@ frames — not from OS screen pixels — and transcoded to MP4.
 ## Secrets
 
 Narration and captions are masked before they are spoken (vendor token
-prefixes, bearer values, long hex and JWT runs), and `{"op":"redact",
-"selector":"#token-field"}` blurs that element's region in the video. Blurring
+prefixes, bearer values, long hex and JWT runs), visible text is scanned for
+the same patterns after every action and matches are blurred, and
+`{"op":"redact","selector":"#token-field"}` blurs an explicit region. Every
+redaction is recorded in the manifest. Detection is best-effort: treat it as a
+warning surface, not a gate. Blurring
 is applied during the transcode, so the raw webm in the temp directory is
 unredacted - do not share it.
 

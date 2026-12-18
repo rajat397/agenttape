@@ -17,6 +17,23 @@ export function redactText(text) {
   return SECRETS.reduce((value, [pattern, replacement]) => value.replace(pattern, replacement), text);
 }
 
+// Elements whose text carries a secret, with the text masked and the region to
+// blur. Takes [{ text, x, y, width, height }] from the page walker.
+export function scanSecrets(elements) {
+  const seen = new Set();
+  const found = [];
+  for (const element of elements) {
+    if (!element.text?.trim()) continue;
+    const text = redactText(element.text);
+    if (text === element.text) continue;
+    const key = `${text}|${element.x}|${element.y}|${element.width}|${element.height}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    found.push({ text, x: element.x, y: element.y, width: element.width, height: element.height });
+  }
+  return found;
+}
+
 // Builds an ffmpeg filter that blurs each region and overlays it back over the
 // frame. Regions are CSS pixels of the recorded viewport, so they map 1:1.
 // shortcut: a region is blurred for the whole video, not only while the

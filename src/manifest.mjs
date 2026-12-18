@@ -26,6 +26,7 @@ export function buildManifest({ summary, video, tool }) {
     }),
     ...(summary.captions ? { captions: { srt: summary.captions[0], vtt: summary.captions[1] } } : {}),
     dropped: summary.dropped ?? [],
+    redactions: summary.redactions ?? [],
     coverage: summary.coverage,
   };
 }

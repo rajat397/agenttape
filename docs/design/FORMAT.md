@@ -37,6 +37,7 @@ embedded as an MP4 metadata tag.
   ],
   "captions": { "srt": "flow-demo.srt", "vtt": "flow-demo.vtt" },
   "dropped": [],
+  "redactions": [{ "source": "auto", "text": "sk-[REDACTED]" }],
   "coverage": 0.89
 }
 ```

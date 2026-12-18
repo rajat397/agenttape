@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { blurFilter, redactText } from '../src/redact.mjs';
+import { blurFilter, redactText, scanSecrets } from '../src/redact.mjs';
 
 test('redactText masks common secret shapes and keeps the label', () => {
   assert.equal(
@@ -46,4 +46,25 @@ test('blurFilter clamps regions to the viewport and drops empty ones', () => {
 
 test('blurFilter returns undefined when there is nothing to blur', () => {
   assert.equal(blurFilter([], { width: 1280, height: 800 }), undefined);
+});
+
+test('scanSecrets finds elements whose text contains a secret and masks the text', () => {
+  const found = scanSecrets([
+    { text: 'token sk-abc123XYZ789', x: 1, y: 2, width: 30, height: 10 },
+    { text: 'ordinary paragraph', x: 5, y: 6, width: 40, height: 10 },
+    { text: 'AKIA1234567890ABCDEF', x: 7, y: 8, width: 50, height: 10 },
+  ]);
+  assert.deepEqual(found, [
+    { text: 'token sk-[REDACTED]', x: 1, y: 2, width: 30, height: 10 },
+    { text: 'AKIA[REDACTED]', x: 7, y: 8, width: 50, height: 10 },
+  ]);
+});
+
+test('scanSecrets de-duplicates the same masked region', () => {
+  const one = { text: 'key AKIA1234567890ABCDEF', x: 1, y: 1, width: 10, height: 10 };
+  assert.equal(scanSecrets([one, { ...one }]).length, 1);
+});
+
+test('scanSecrets ignores empty and whitespace text', () => {
+  assert.deepEqual(scanSecrets([{ text: '   ', x: 0, y: 0, width: 1, height: 1 }]), []);
 });

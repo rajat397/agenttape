@@ -187,3 +187,5 @@ a human watches the result.
 - Motion during holds is whatever the page animates on its own (autoplay is
   stopped for the walk).
 - Disk on the dev machine runs near full; see the bounded-ffmpeg note.
+- Automatic secret detection is best-effort (regex over visible text). A miss
+  cannot be ruled out, so it is a warning surface, never a gate.

@@ -237,7 +237,7 @@ retention with attestation (target). Nothing requires a server to record.
 | Run manifest + `check` CLI | shipped: sidecar + MP4 metadata embedding | - |
 | Terminal capture | action exists (tmux), no terminal demo | gotty example |
 | PR attachment | shipped: composite action | - |
-| Redaction | shipped: text masking + marked regions blurred | automatic secret detection on screen |
+| Redaction | shipped: text masking, marked regions blurred, best-effort auto scan recorded | improve detection recall |
 | Hosted rendering/retention | none | gated on demand |
 | Cross-platform | Linux tested | macOS/Windows CI |
 

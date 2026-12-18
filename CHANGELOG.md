@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.0
+- Automatic secret detection on screen: after each action, visible leaf text is
+  scanned with the same patterns as narration masking; every hit's region is
+  blurred and recorded in the manifest (`redactions: [{source, text}]`).
+  Best-effort by design - a miss cannot be ruled out, so it is a warning
+  surface, not a gate.
+
 ## 0.6.0
 - The manifest is embedded in the MP4 metadata as well as written beside it
   (`agenttape` tag), so it survives sharing; `agenttape check <video.mp4>`

@@ -94,3 +94,11 @@ test('the embedded copy omits the file hash, which embedding itself changes', ()
   assert.equal(embedded.video.durationMs, manifest.video.durationMs);
   assert.equal(embedded.marks.length, manifest.marks.length);
 });
+
+test('the manifest records which regions were redacted and why', () => {
+  const manifest = buildManifest({
+    summary: { ...summary, redactions: [{ source: 'auto', text: 'sk-[REDACTED]' }, { source: 'manual' }] },
+    video, tool: { name: 'agenttape', version: '0.4.0' },
+  });
+  assert.deepEqual(manifest.redactions, [{ source: 'auto', text: 'sk-[REDACTED]' }, { source: 'manual' }]);
+});

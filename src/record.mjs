@@ -20,7 +20,7 @@ import { toSrt, toVtt } from './captions.mjs';
 import { checkManifest } from './check.mjs';
 import { buildManifest, embeddedManifest } from './manifest.mjs';
 import { narrate, synthesize } from './narrate.mjs';
-import { blurFilter, redactText } from './redact.mjs';
+import { blurFilter, redactText, scanSecrets } from './redact.mjs';
 import { explain } from './summarize.mjs';
 import { calibrate, findFlashes, mapMark, parseSignalStats } from './sync.mjs';
 import { embed, mux, transcode } from './transcode.mjs';
@@ -158,7 +158,7 @@ await page.evaluate(() => document.querySelector('div[style*="2147483647"]')?.re
 // live for it, so the final mix never regenerates speech.
 const marks = [];
 const spoken = new Set();
-// Regions the operator asked to hide; blurred during the transcode.
+// Regions to hide (explicit or auto-detected secrets); blurred during the transcode.
 const redactions = [];
 const markText = (text, clip, durationMs, box, dom) => {
   // Repeating the same line again adds noise and steals time from new lines.
@@ -191,6 +191,31 @@ async function hold(line, minimumMs = 0, box, dom) {
   markText(line, clip, durationMs, box, dom);
   await sleep(Math.max(minimumMs, durationMs + 300));
 }
+
+// Best-effort detection of secrets in visible text. A miss cannot be ruled out,
+// so this is a warning surface, not a gate; every hit is recorded.
+const autoScan = async () => {
+  const elements = await page
+    .evaluate(() => {
+      const out = [];
+      for (const element of document.querySelectorAll('*')) {
+        if (element.children.length) continue;
+        const text = (element.textContent ?? '').trim();
+        if (!text) continue;
+        const rect = element.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0)
+          out.push({ text, x: rect.x, y: rect.y, width: rect.width, height: rect.height });
+      }
+      return out;
+    })
+    .catch(() => []);
+  for (const secret of scanSecrets(elements)) {
+    const known = redactions.some(
+      (region) => region.x === secret.x && region.y === secret.y && region.width === secret.width && region.height === secret.height,
+    );
+    if (!known) redactions.push({ source: 'auto', ...secret });
+  }
+};
 
 for (const a of actions) {
   const before = a.narration === 'auto' ? await snapshot() : undefined;
@@ -263,7 +288,7 @@ for (const a of actions) {
       const locator = page.locator(a.selector);
       for (let i = 0; i < (await locator.count()); i++) {
         const box = await locator.nth(i).boundingBox().catch(() => undefined);
-        if (box) redactions.push(box);
+        if (box) redactions.push({ source: 'manual', ...box });
       }
       break;
     }
@@ -280,6 +305,7 @@ for (const a of actions) {
     default:
       throw new Error('unknown op: ' + a.op);
   }
+  await autoScan();
 }
 
 const m2 = await flashEnd();
@@ -367,7 +393,9 @@ const summary = {
   video: finalOut,
   source: webm,
   actions: actions.length,
-  ...(redactions.length ? { redactions: redactions.length } : {}),
+  ...(redactions.length
+    ? { redactions: redactions.map(({ source, text }) => ({ source, ...(text ? { text } : {}) })) }
+    : {}),
   sync: calibration,
   ...(narration ? {
     narration: narration.plan.length,
