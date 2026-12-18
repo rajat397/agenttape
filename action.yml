@@ -57,11 +57,14 @@ runs:
     - name: Install agenttape
       shell: bash
       run: |
-        npm install --global --install-links "$GITHUB_ACTION_PATH"
-        # --install-links copies the package instead of symlinking the checkout,
-        # so its dependencies resolve from the global tree. npm's global bin is
-        # not always on PATH, and GITHUB_PATH does not reach the remaining steps
-        # of this same action; later steps use it explicitly.
+        # Install from a packed tarball into a scratch prefix: a scratch
+        # node_modules/.bin links every dependency's CLI (playwright-core
+        # included), unlike a global install, and nothing touches the
+        # caller's workspace.
+        dir="$RUNNER_TEMP/agenttape-cli"
+        mkdir -p "$dir"
+        tarball="$(cd "$GITHUB_ACTION_PATH" && npm pack --silent --pack-destination "$dir" | tail -1)"
+        npm install --prefix "$dir" --no-audit --no-fund "$dir/$tarball"
 
     - name: Ensure ffmpeg
       shell: bash
@@ -80,13 +83,11 @@ runs:
       env:
         INPUT_BROWSER_DEPS: ${{ inputs.browser-deps }}
       run: |
-        # Only the top-level package's bin is linked globally; run the
-        # dependency's CLI entry directly.
-        cli="$(npm root -g)/playwright-core/cli.js"
+        bin="$RUNNER_TEMP/agenttape-cli/node_modules/.bin"
         if [ "$INPUT_BROWSER_DEPS" = "true" ]; then
-          node "$cli" install --with-deps chromium
+          "$bin/playwright-core" install --with-deps chromium
         else
-          node "$cli" install chromium
+          "$bin/playwright-core" install chromium
         fi
 
     - name: Record
@@ -104,7 +105,7 @@ runs:
         args=(record "$INPUT_ACTIONS" --out "$INPUT_OUTPUT" --speed "$INPUT_SPEED" --tts "$INPUT_TTS")
         if [ "$INPUT_CAPTIONS" = "true" ]; then args+=(--captions); fi
         if [ -n "$INPUT_VOICE" ]; then args+=(--voice "$INPUT_VOICE"); fi
-        "$(npm prefix -g)/bin/agenttape" "${args[@]}" | tee summary.json
+        "$RUNNER_TEMP/agenttape-cli/node_modules/.bin/agenttape" "${args[@]}" | tee summary.json
         base="${INPUT_OUTPUT%.mp4}"
         echo "video=$INPUT_OUTPUT" >> "$GITHUB_OUTPUT"
         echo "base=$base" >> "$GITHUB_OUTPUT"
