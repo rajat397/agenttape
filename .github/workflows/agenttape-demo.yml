@@ -1,0 +1,23 @@
+name: agenttape demo
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  record:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./
+        with:
+          actions-file: examples/flow-page.json
+          output: agenttape-demo.mp4
+          speed: "0.9"
+          tts: flite
+          browser-deps: "true"

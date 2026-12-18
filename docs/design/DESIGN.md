@@ -234,7 +234,7 @@ retention with attestation (target). Nothing requires a server to record.
 | Captions | shipped | - |
 | Verification with provenance | shipped (optional dependency) | manifest persisted |
 | Terminal capture | action exists (tmux), no terminal demo | gotty example |
-| PR attachment | composite action (untested in CI) | verified action run |
+| PR attachment | shipped: composite action | - |
 | Redaction | none | before mux |
 | Hosted rendering/retention | none | gated on demand |
 | Cross-platform | Linux tested | macOS/Windows CI |
