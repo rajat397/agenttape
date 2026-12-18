@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { coverage, narrate, planSegments, mixArgs, GAP_MS } from '../src/narrate.mjs';
+import { coverage, kokoroOptions, narrate, planSegments, mixArgs, GAP_MS } from '../src/narrate.mjs';
 
 test('keeps every segment at its mark when narrations do not overlap', () => {
   const plan = planSegments([{ atMs: 0, text: 'a' }, { atMs: 5000, text: 'b' }], [1000, 1000]);
@@ -91,4 +91,14 @@ test('narrate reuses pre-synthesized clips instead of speaking again', async () 
   );
   assert.equal(result.engine, 'pre-synthesized');
   assert.deepEqual(result.plan.map((p) => p.text), ['a', 'b']);
+});
+
+test('kokoroOptions defaults to a measured storyteller pace', () => {
+  assert.deepEqual(kokoroOptions({}), { voice: 'af_heart', speed: 0.92 });
+});
+
+test('kokoroOptions clamps speed to what stays intelligible', () => {
+  assert.equal(kokoroOptions({ speed: 0.1 }).speed, 0.7);
+  assert.equal(kokoroOptions({ speed: 3 }).speed, 1.1);
+  assert.equal(kokoroOptions({ voice: 'bf_emma', speed: 0.9 }).voice, 'bf_emma');
 });

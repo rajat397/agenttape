@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // agenttape record <actions.json> --out <file.mp4>
 //   [--headless] [--viewport WxH] [--no-narration] [--tts kokoro|flite|auto]
-//   [--voice NAME] [--verify] [--captions]
+//   [--voice NAME] [--speed 0.7-1.1] [--verify] [--captions]
 // Actions: goto{url,waitMs} scrollTo{selector,pauseMs} click{selector,pauseMs}
 //   clickUntilText{selector,target,targetSelector,everyMs,max} clickRepeat{selector,times}
 //   clickIfVisible{selector,pauseMs} type{selector,text} wait{ms}
@@ -34,7 +34,11 @@ const noNarration = argv.includes('--no-narration');
 const verify = argv.includes('--verify');
 const captions = argv.includes('--captions');
 let engine = flag('--tts') ?? 'auto';
+// "auto" means Kokoro when it loads; hold() falls back to flite on failure.
+if (engine === 'auto') engine = 'kokoro';
 const voice = flag('--voice');
+const speedFlag = flag('--speed');
+const speed = speedFlag === undefined ? undefined : Number(speedFlag);
 const vpIdx = argv.indexOf('--viewport');
 const [vw, vh] = (vpIdx >= 0 ? argv[vpIdx + 1] : '1280x800').split('x').map(Number);
 const actions = JSON.parse(readFileSync(argv[1], 'utf8'));
@@ -45,6 +49,25 @@ if (wantsAudio && !out.endsWith('.mp4')) throw new Error('narration needs an .mp
 const mediaMs = (file) => Math.round(Number(execSync(
   `ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 ${JSON.stringify(file)}`,
 ).toString().trim()) * 1000);
+
+// Pre-synthesize the authored script before the camera rolls: synthesis is
+// slow on CPU and would otherwise be recorded as dead air.
+const lines = (a) => (a.narration === undefined || a.narration === 'auto' ? [] : [].concat(a.narration));
+const preClips = new Map();
+if (!noNarration) {
+  for (const line of new Set(actions.flatMap((a) => lines(a)))) {
+    try {
+      const [clip] = await synthesize([line], { engine, voice, speed });
+      if (clip) preClips.set(line, clip);
+    } catch (error) {
+      if (engine !== 'kokoro') throw error;
+      console.error(`kokoro unavailable (${error.message}); falling back to flite`);
+      engine = 'flite';
+      const [clip] = await synthesize([line], { engine: 'flite' });
+      if (clip) preClips.set(line, clip);
+    }
+  }
+}
 
 const videoDir = mkdtempSync(join(tmpdir(), 'agenttape-'));
 const browser = await chromium.launch({
@@ -98,20 +121,21 @@ const markText = (text, clip, durationMs, box) => {
 
 const viewport = { width: vw, height: vh };
 const snapshot = () => page.ariaSnapshotJSON({ depth: 8, boxes: true }).catch(() => undefined);
-const lines = (a) => (a.narration === undefined || a.narration === 'auto' ? [] : [].concat(a.narration));
 
 // Speak one line now, then hold the frame until it has been heard.
 async function hold(line, minimumMs = 0, box) {
   if (!line || noNarration) return sleep(minimumMs);
-  let clip;
-  try {
-    [clip] = await synthesize([line], { engine, voice });
-  } catch (error) {
-    if (engine !== 'kokoro') throw error;
-    // Model download or runtime failure: keep the recording usable with flite.
-    console.error(`kokoro unavailable (${error.message}); falling back to flite`);
-    engine = 'flite';
-    [clip] = await synthesize([line], { engine, voice: undefined });
+  let clip = preClips.get(line);
+  if (!clip) {
+    try {
+      [clip] = await synthesize([line], { engine, voice, speed });
+    } catch (error) {
+      if (engine !== 'kokoro') throw error;
+      // Model download or runtime failure: keep the recording usable with flite.
+      console.error(`kokoro unavailable (${error.message}); falling back to flite`);
+      engine = 'flite';
+      [clip] = await synthesize([line], { engine: 'flite' });
+    }
   }
   const durationMs = mediaMs(clip);
   markText(line, clip, durationMs, box);

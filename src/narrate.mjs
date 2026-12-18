@@ -76,11 +76,19 @@ function durationMs(file) {
   return Math.round(Number(probe.stdout.trim()) * 1000);
 }
 
+// Storytellers are slower than newscasters; keep the range intelligible.
+export function kokoroOptions({ voice, speed } = {}) {
+  return {
+    voice: voice ?? 'af_heart',
+    speed: Math.min(1.1, Math.max(0.7, speed ?? 0.92)),
+  };
+}
+
 // One clip per text. Text goes through a file so no filter escaping is needed.
 // engine: "kokoro" (natural voices) or "flite" (always available with ffmpeg).
-export async function synthesize(texts, { engine = 'flite', voice, dir } = {}) {
+export async function synthesize(texts, { engine = 'flite', voice, speed, dir } = {}) {
   const work = dir ?? mkdtempSync(join(tmpdir(), 'agenttape-voice-'));
-  if (engine === 'kokoro') return synthesizeKokoro(texts, voice ?? 'af_heart', work);
+  if (engine === 'kokoro') return synthesizeKokoro(texts, kokoroOptions({ voice, speed }), work);
   return texts.map((text, i) => {
     const textFile = join(work, `line-${i}.txt`);
     const clip = join(work, `line-${i}.wav`);
@@ -92,15 +100,22 @@ export async function synthesize(texts, { engine = 'flite', voice, dir } = {}) {
   });
 }
 
-async function synthesizeKokoro(texts, voice, dir) {
+let kokoroPromise;
+// One loaded model per process: loading it per line costs minutes on a busy CPU.
+const loadKokoro = async () => {
   const { KokoroTTS } = await import('kokoro-js');
-  const tts = await KokoroTTS.from_pretrained('onnx-community/Kokoro-82M-v1.0-ONNX', {
+  kokoroPromise ??= KokoroTTS.from_pretrained('onnx-community/Kokoro-82M-v1.0-ONNX', {
     dtype: 'q8',
     device: 'cpu',
   });
+  return kokoroPromise;
+};
+
+async function synthesizeKokoro(texts, options, dir) {
+  const tts = await loadKokoro();
   const clips = [];
   for (const [i, text] of texts.entries()) {
-    const audio = await tts.generate(text, { voice });
+    const audio = await tts.generate(text, options);
     const clip = join(dir, `line-${i}.wav`);
     await audio.save(clip);
     clips.push(clip);
