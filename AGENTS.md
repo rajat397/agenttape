@@ -10,8 +10,9 @@ it. Read `docs/LEARNINGS.md` before changing the pipeline.
     npx playwright-core install chromium
     node src/record.mjs record <actions.json> --out demo.mp4 [options]
 
-Options: `--headless`, `--viewport WxH`, `--no-narration`,
-`--tts kokoro|flite|auto`, `--voice NAME`, `--captions`, `--verify`.
+Options: `--headless`, `--viewport WxH` (default 1920x1080), `--no-narration`,
+`--tts kokoro|flite|auto`, `--voice NAME`, `--speed 0.7-1.1`,
+`--captions`, `--verify`.
 
 `node src/record.mjs` prints one JSON summary: `sync`, `narration`, `engine`,
 `coverage`, `dropped`, `plan`, `captions`, `verify`. Treat that output as the
@@ -24,6 +25,7 @@ run's diary and quote it - never claim a video exists before reading it.
     clickUntilText{selector,target,targetSelector,everyMs,max}
     clickIfVisible{selector,pauseMs}  type{selector,text}  wait{ms}
     tmux{session,text,enter,pauseMs}   assertText{selector,includes}
+    eval{js}
 
 Any action may carry `narration`: one line, an array (one line per repeated
 click), or `"auto"` (a11y-diff sentence - weakest; prefer authored lines).
@@ -37,9 +39,12 @@ click), or `"auto"` (a11y-diff sentence - weakest; prefer authored lines).
 2. **Name the flow, not the widgets.** "The agent gets the slip but never the
    master key", not "a button is now disabled".
 3. **Let the recorder pace.** Holds are sized to the spoken line automatically;
-   do not hand-tune pauses to fit speech.
-4. **Control animations before stepping.** If the page auto-advances, pause it
-   first, then use `clickRepeat` so line i and click i match.
+   do not hand-tune pauses to fit speech. Speech is pre-synthesized before
+   recording starts, so a slow voice never becomes dead air in the video.
+4. **Control animations before stepping.** If the page auto-advances, stop it
+   first (DOM-level `eval` click; a real mouse click can *resume* autoplay
+   because hovering pauses it), then use `clickRepeat` so line i and click i
+   match.
 5. **Verify before reporting.** Run the gates: ffprobe (both streams, aligned
    durations), sampled-frame uniqueness, audio RMS (not silent), OCR spot
    check, and the human view. `--verify` marks counter lines `page-dom`;

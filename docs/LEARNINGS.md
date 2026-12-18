@@ -4,6 +4,34 @@ What works, what was tried and rejected, and why. Read this before changing the
 recording pipeline so dead ends are not paid for twice. Every entry is grounded
 in a run, a test, or a measured number - add the evidence when you add an entry.
 
+## The reproducible recipe
+
+From a clean checkout to a narrated demo:
+
+    npm install
+    npx playwright-core install chromium
+    node src/record.mjs record examples/flow-page.json --out demo.mp4 \
+      --captions --speed 0.85
+
+What the run does, in order:
+
+1. **Pre-synthesize the script** (Kokoro, one loaded model per process) before
+   the camera rolls. Synthesis is slow on CPU and must not be recorded.
+2. Launch Chromium **maximized at the display's native size** (default
+   1920x1080), record the renderer's frames.
+3. Flash magenta at a known wall-clock instant (start), run the actions, flash
+   again (end).
+4. After each action, speak its line and **hold the frame until it is heard**;
+   then move on.
+5. Detect both flashes in the webm, map the marks onto the video timeline.
+6. Transcode to MP4, mix the kept clips at their marks, pad to the known
+   length, mux AAC.
+7. Write captions from the same plan; optionally OCR-verify each line.
+
+Acceptance gates for every run: `ffprobe` shows video + audio with aligned
+durations, sampled frames are nearly all unique, audio RMS is not silence, and
+a human watches the result.
+
 ## What works (the current architecture)
 
 - **Capture renderer frames, not OS pixels.** `playwright-core` `recordVideo`
@@ -14,21 +42,24 @@ in a run, a test, or a measured number - add the evidence when you add an entry.
   timestamp. A magenta full-screen flash at a known wall-clock instant is
   detected in the webm with `signalstats` (`UAVG` > ~150, clustered by gaps).
   Two flashes (start and end) give both the offset and the measured rate
-  (`sync.rate`, observed 0.996-1.002 across runs).
-- **One authored line per step, from the source of truth.** The journey script
-  comes from the page's own data (`playground/index.html` journey JSON in
-  agentid-core), not from guessing at the screen at runtime.
+  (`sync.rate`, observed 0.996-1.002 across runs). A lone flash is ambiguous
+  and must not be paired.
+- **Script from the source of truth.** The journey script comes from the page's
+  own data (the journey JSON embedded in agentid-core's `playground/index.html`)
+  and the repo's own docs - not from guessing at the screen at runtime.
+- **Teach, don't label.** Each line follows Feynman: an everyday intuition, the
+  mechanism, then why it matters. Name the flow, not the widgets.
 - **Pace to the narration.** After each action the line is spoken live and the
-  frame held until it is heard (`pauseMs` is a floor). Recorded clips are
-  reused in the final mix - speech is synthesized exactly once.
-- **Deterministic stepping.** `clickRepeat` clicks a fixed number of times,
-  one line per click. Counter-driven loops race anything that changes the
-  counter (autoplay, animation).
+  frame held until it is heard (`pauseMs` is a floor). Recorded clips are reused
+  in the final mix - speech is synthesized exactly once.
+- **Deterministic stepping.** Stop autoplay, then `clickRepeat` a fixed number
+  of times, one line per click. Counter-driven loops race anything that changes
+  the counter.
 - **Verify, and say how.** OCR of the frame at each mark scores the line.
   Counter lines read from the page's own element are marked
   `verifiedBy: page-dom` (DOM read at capture time), because OCR cannot read
-  small counter fonts reliably. Hard numbers that OCR cannot confirm fail the
-  run; soft-word mismatches are warnings.
+  small counter fonts reliably. Hard numbers OCR cannot confirm fail the run;
+  soft-word mismatches are warnings.
 
 ## Rejected approaches (do not repeat without new evidence)
 
@@ -48,12 +79,21 @@ in a run, a test, or a measured number - add the evidence when you add an entry.
 | Counter-driven `clickUntilText` for the scripted walk | autoplay advanced during narration holds, so Next was disabled mid-walk and lines desynced | timeout on `#journey-next` |
 | Narrating `clickIfVisible` whether or not it clicked | speaks about a click that never happened | fixed: narrate only on click |
 | Pairing a lone flash with the start wall time | the lone flash was the end flash; every cue shifted +58 s | sync `t1: 58` |
+| `--tts auto` left as the literal string | the live hold path compared it to `"kokoro"`, fell through to flite: the "accent was better before" regression | identical clip durations across two runs |
+| Loading Kokoro per line | minutes per line on a busy CPU | marks 20-50 s apart, coverage 0.195 |
+| Synthesizing during the recording | the wait is recorded as dead air | same run |
+| Mouse-clicking Pause to stop autoplay | hovering the page pauses autoplay first, so the click *resumed* it; the long hold then ran to the end and Next disabled | timeout on `#journey-next` |
+| 1280x800 default capture | small text, wasted screen | user asked for full screen |
 
 ## Measurement lessons
 
 - `start_time` in ffprobe does not reveal a content offset; only a marker does.
 - A frame at a mark can predate paint: wait ~300 ms after an action before
   reading text or taking the mark.
+- Identical durations across runs mean something did not change - suspect a
+  silently ignored option (this is how the flite fallback was found).
+- A summary label can hide the truth: `engine: pre-synthesized` said nothing
+  about which voice spoke the clips.
 - Duplicate sampled frames during a still screen are expected; uniqueness is a
   frozen-capture detector, not a content proof.
 - `coverage` (spoken ms / duration) measures how much speech exists, **not**
@@ -62,15 +102,34 @@ in a run, a test, or a measured number - add the evidence when you add an entry.
   (numbers) as the only automatic failures.
 - Regenerate and check generated artifacts (`openapi.json`, clients) after
   protocol changes; a byte-identical client can still hide a stale OpenAPI file.
+- Long ffmpeg runs must be bounded (`-t`, `apad=whole_dur=<n>ms`) or they can
+  fill the disk.
+
+## Method that transfers to other tasks
+
+1. **Find the limiting factor first.** For the demo it was never the capture;
+   it was that the script had no source of truth and the clocks were unanchored.
+2. **Measure before and after every change.** Marker calibration, clip
+   durations, plan timings, coverage - each fixed a guess.
+3. **Write the falsifier.** "If the engine were Kokoro, durations would differ" -
+   they did not, so it was flite.
+4. **Prefer source-of-truth extraction over inference from artefacts.**
+   Journey data from the HTML, not OCR of frames.
+5. **Do the slow work before the timed window.** Pre-synthesize speech; never
+   record a wait you did not intend.
+6. **Pace content to comprehension, not to a fixed timer.** Hold until the
+   explanation is done.
+7. **Verify with provenance.** Say how each claim was checked (`page-dom`, OCR,
+   human) and never report `unchecked` as `pass`.
+8. **Keep a rejected-approaches ledger.** This file.
 
 ## Open problems
 
-- TTS voice preference is subjective: voices are selectable (`--voice`);
-  af_heart is the default and was judged "better before" at least once - pin a
-  choice per demo after listening.
+- TTS voice and speed preference is subjective: voices are selectable
+  (`--voice`), speed is clamped 0.7-1.1 (`--speed`). Pin a choice per demo after
+  listening.
 - Verify cannot judge whether a *conceptual* line is apt, only whether words
   appear. Human view remains the final gate.
-- The video is a still-frame hold while narration plays; motion during holds is
-  whatever the page animates on its own (autoplay is paused for the walk).
-- Disk on the dev machine runs near full; long ffmpeg runs must always be
-  bounded (`-t`/`whole_dur` with units) or they can fill it.
+- Motion during holds is whatever the page animates on its own (autoplay is
+  stopped for the walk).
+- Disk on the dev machine runs near full; see the bounded-ffmpeg note.
