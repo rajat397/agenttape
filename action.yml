@@ -80,11 +80,13 @@ runs:
       env:
         INPUT_BROWSER_DEPS: ${{ inputs.browser-deps }}
       run: |
-        bin="$(npm prefix -g)/bin"
+        # Only the top-level package's bin is linked globally; run the
+        # dependency's CLI entry directly.
+        cli="$(npm root -g)/playwright-core/cli.js"
         if [ "$INPUT_BROWSER_DEPS" = "true" ]; then
-          "$bin/playwright-core" install --with-deps chromium
+          node "$cli" install --with-deps chromium
         else
-          "$bin/playwright-core" install chromium
+          node "$cli" install chromium
         fi
 
     - name: Record
