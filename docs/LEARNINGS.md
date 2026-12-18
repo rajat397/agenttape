@@ -123,6 +123,55 @@ a human watches the result.
    human) and never report `unchecked` as `pass`.
 8. **Keep a rejected-approaches ledger.** This file.
 
+
+## Tools, and how each was used effectively
+
+| Tool | Role here | Effective usage | Where it fell short |
+|---|---|---|---|
+| playwright-core 1.66 + Chromium | the only honest capture source | headed, maximized context with `recordVideo`; locators to drive and poll the page; `ariaSnapshotJSON({boxes:true})` for semantics plus viewport filtering; `page.evaluate` for DOM truth, the flash overlay and the `eval` op; `page.video().path()` then `context.close()` to flush the webm; `boundingBox()` to crop verification frames | no video start timestamp; a11y tree can stay static while a region updates; `innerText` misses shadow content |
+| ffmpeg 4.4 | detection, speech fallback, mixing, gates | `signalstats,metadata=print` to find the flash by `UAVG`; `flite=textfile=` as the zero-install TTS fallback; `atempo` (fit), `adelay` (place), `amix normalize=0` (no pumping), `loudnorm I=-16` (level), `aresample=48000` (one rate), `apad=whole_dur=<n>ms` (bounded pad); `fps=2` frame extraction; `astats` for RMS; transcode + `-map 0:v -map 1:a -c:v copy -c:a aac -shortest` mux | bare duration numbers are seconds; unbounded `apad` fills the disk; refuses to mux a file onto itself |
+| ffprobe | proof of what a file is | stream/duration checks on every output (video 161.92 s vs audio 161.83 s), packet times for offset checks, clip durations that feed the plan | `start_time` says nothing about content offset |
+| kokoro-js 1.2.1 (Kokoro-82M q8) | the voice | loaded once per process (`from_pretrained` in a cached promise); `generate(text, {voice, speed})`; `audio.save(wav)`; voices listed and sampled for the user to choose | slow on CPU: must run before recording; q8 quality is the practical ceiling here |
+| tesseract.js | independent check of narration against the frame | optional dynamic import so the gate says `unchecked` instead of failing when absent; recognition of cropped, upscaled frames | cannot read the 18 px counter font reliably at any setting tried |
+| node --test + assert/strict | the executable spec | one test file per module; pure functions first (`planSegments`, `mixArgs`, `calibrate`, `mapMark`, `toSrt`, `scoreNarration`, `freshText`, `kokoroOptions`); 45 tests total | cannot test the browser or audio I/O - those stay runbook gates |
+| npm / bun | package management per repo | npm for agenttape, bun for opencode; never mix lockfiles | - |
+| python3 | structured editing and data extraction | extracting the journey JSON from `playground/index.html` (`re` + `html.unescape` + `json`), rewriting action scripts and applying focused edits | - |
+| git, gh, gh-axi | publishing | `git init -b main`, commit, `gh-axi repo create --public`, push; `gh issue create`, `gh pr create --base dev --body-file` | gh on this host lacks `search`; several `gh repo view --json` fields are unsupported |
+| md5sum, awk, sort | frame-uniqueness gate | `md5sum frames/*.png | awk '{print $1}' | sort -u | wc -l` compared with the frame count | duplicates during stills are expected |
+| nohup + polling | long runs that survive interruption | detached recording, then `ps` + output-file polling; the JSON diary is only read when complete | no live progress until the run ends |
+| xrandr | sizing the capture | read the display's native 1920x1080 before choosing the viewport | XWayland only reports what it sees |
+
+## Procedures that worked
+
+1. **Source-first script authoring.** Read the product's own data and types
+   (`playground/index.html`, `journey-model.ts`), then write one teaching line
+   per step. Never infer content from screenshots.
+2. **RED before GREEN.** For every new module: write the failing test, run it,
+   watch it fail, implement, rerun. The tests doubled as the design review and
+   as the regression net when the architecture changed (e.g. shifting ->
+   tempo -> drop).
+3. **Marker calibration.** Flash at two known wall-clock instants, detect both
+   in the recording, derive offset and rate, map every mark through that
+   calibration. Verify the rate is near 1 (0.996-1.002 observed) - a wild rate
+   means the flashes were mispaired.
+4. **The JSON diary as evidence.** Each run prints `sync`, `plan`,
+   `coverage`, `dropped`, `verify`. Read it before claiming anything; a
+   surprising number (identical durations, marks 50 s apart, coverage 0.195)
+   is a bug report.
+5. **One change per iteration.** Name the limiting factor (disk, sync, voice,
+   pacing, content), fix it, re-measure. This record is the list of iterations.
+6. **Pre-synthesis before the timed window.** Load the model and speak every
+   line first; the recording then contains only intended content.
+7. **Deterministic interaction.** Stop autoplay with a DOM-level click, step
+   with `clickRepeat`, and only narrate an action that actually happened.
+8. **Verification with provenance.** OCR for free text, page DOM for counters,
+   `unchecked` never reported as `pass`, human view as the final gate.
+9. **Failure triage.** Get the exact error, then classify: pre-existing or
+   mine? (A `git stash` comparison proved a session-log failure was triggered
+   by my change acquiring a Location, not by the test itself.)
+10. **Resource care.** Bound every ffmpeg run, delete temp artifacts, check
+    `df -h` before and after, and never start a heavy batch you cannot stop.
+
 ## Open problems
 
 - TTS voice and speed preference is subjective: voices are selectable
