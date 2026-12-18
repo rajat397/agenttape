@@ -1,14 +1,15 @@
 {
   "name": "agenttape",
-  "version": "0.1.0",
-  "description": "Record what your agent did: browser + terminal workflows as one MP4.",
+  "version": "0.2.0",
+  "description": "Record what your agent did: a browser workflow as one narrated MP4, with a script grounded in source, synced audio, captions and a verification gate.",
   "license": "Apache-2.0",
   "type": "module",
   "bin": {
     "agenttape": "./src/record.mjs"
   },
   "scripts": {
-    "test": "node --test"
+    "test": "node --test",
+    "demo": "node src/record.mjs record examples/flow-page.json --out flow-demo.mp4 --captions"
   },
   "engines": {
     "node": ">=18"
@@ -16,5 +17,33 @@
   "dependencies": {
     "kokoro-js": "^1.2.1",
     "playwright-core": ">=1.40"
-  }
+  },
+  "keywords": [
+    "agent",
+    "video",
+    "screen-recording",
+    "playwright",
+    "ffmpeg",
+    "narration",
+    "tts",
+    "explainability",
+    "developer-tools"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rajat397/agenttape.git"
+  },
+  "homepage": "https://github.com/rajat397/agenttape#readme",
+  "bugs": {
+    "url": "https://github.com/rajat397/agenttape/issues"
+  },
+  "files": [
+    "src/",
+    "examples/",
+    "docs/",
+    "AGENTS.md",
+    "SKILL.md",
+    "README.md",
+    "LICENSE"
+  ]
 }

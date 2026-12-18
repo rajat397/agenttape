@@ -10,9 +10,12 @@ frames — not from OS screen pixels — and transcoded to MP4.
 
 ## For agents
 
-`AGENTS.md` is the operating contract for an agent driving the recorder;
-`docs/LEARNINGS.md` records what works, what was rejected and why, so dead
-ends are not repeated.
+`AGENTS.md` (and `SKILL.md`) is the operating contract for an agent driving
+the recorder. `docs/LEARNINGS.md` records what works, what was rejected and
+why, so dead ends are not repeated. The design docs live in `docs/design/`:
+`PRFAQ.md` (press release + FAQ), `DESIGN.md` (high-level design with
+failure matrix and honesty split), `FORMAT.md` (the run-manifest RFC) and
+`adr/` (decision records). `docs/PRODUCT.md` is the market synthesis.
 
 ## Status
 
