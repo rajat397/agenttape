@@ -46,8 +46,9 @@ Outputs: `video`, `summary` (the run summary JSON).
 ## Honesty notes
 
 - The action was validated locally (YAML schema, every shell block with
-  `bash -n`, and the comment generator against a real summary), but it has not
-  yet run in GitHub Actions - treat the first CI run as the test.
+  `bash -n`, and the comment generator against a real summary) and then run
+  for real in GitHub Actions on a pull request: success in 4m31s with the
+  summary comment and a 6.9 MB video artifact (run 50283545767).
 - Recording is real-time: a two-minute demo costs about two minutes plus TTS.
   Use `tts: flite` for the fastest CI feedback.
 - The target page must be reachable from the runner; prefer a preview URL or a
