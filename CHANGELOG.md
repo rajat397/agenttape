@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0
+- Secrets stay out of the output: narration and captions are masked
+  (vendor-prefixed tokens, bearer values, long hex/JWT runs) before synthesis,
+  and a `redact{selector}` action blurs the element's region for the whole
+  video during the transcode.
+
 ## 0.4.0
 - Each recorded run writes `<name>.agenttape.json`: format version, tool,
   video sha256/duration/dimensions, sync calibration with its method, marks

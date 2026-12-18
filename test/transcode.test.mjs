@@ -14,3 +14,10 @@ test('muxArgs copies the video and encodes the narration as AAC', () => {
     '-map', '0:v', '-map', '1:a', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '128k',
     '-shortest', '-movflags', '+faststart', 'out.mp4']);
 });
+
+test('ffmpegArgs applies a filter when one is given', () => {
+  const args = ffmpegArgs('in.webm', 'out.mp4', 'crop=1:1:0:0[out]');
+  assert.deepEqual(args, ['-y', '-loglevel', 'error', '-i', 'in.webm',
+    '-filter_complex', 'crop=1:1:0:0[out]', '-map', '[out]',
+    '-movflags', '+faststart', '-pix_fmt', 'yuv420p', 'out.mp4']);
+});

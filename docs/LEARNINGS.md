@@ -84,6 +84,9 @@ a human watches the result.
 | Synthesizing during the recording | the wait is recorded as dead air | same run |
 | Mouse-clicking Pause to stop autoplay | hovering the page pauses autoplay first, so the click *resumed* it; the long hold then ran to the end and Next disabled | timeout on `#journey-next` |
 | 1280x800 default capture | small text, wasted screen | user asked for full screen |
+| `boxblur=10` (luma) | ffmpeg 4.4 caps luma radius at 9 | transcode error |
+| `boxblur=9:2` | chroma radius defaults to luma; 4.4 caps chroma at 4 | "Invalid chroma_param radius value 9" |
+| Manifest builder assuming a plan | `--no-narration` runs have none | TypeError on a real run |
 
 ## Measurement lessons
 

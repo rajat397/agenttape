@@ -26,7 +26,7 @@ reading it. `node src/record.mjs check <manifest>` re-checks a finished run.
     clickUntilText{selector,target,targetSelector,everyMs,max}
     clickIfVisible{selector,pauseMs}  type{selector,text}  wait{ms}
     tmux{session,text,enter,pauseMs}   assertText{selector,includes}
-    eval{js}
+    eval{js}  redact{selector}
 
 Any action may carry `narration`: one line, an array (one line per repeated
 click), or `"auto"` (a11y-diff sentence - weakest; prefer authored lines).

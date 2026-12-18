@@ -8,6 +8,14 @@ agent (or a developer driving one) actually executed: a headed browser
 window, driven by a JSON action script, captured from the renderer's own
 frames — not from OS screen pixels — and transcoded to MP4.
 
+## Secrets
+
+Narration and captions are masked before they are spoken (vendor token
+prefixes, bearer values, long hex and JWT runs), and `{"op":"redact",
+"selector":"#token-field"}` blurs that element's region in the video. Blurring
+is applied during the transcode, so the raw webm in the temp directory is
+unredacted - do not share it.
+
 ## Check a run
 
     agenttape record examples/flow-page.json --out demo.mp4

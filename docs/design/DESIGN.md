@@ -195,8 +195,9 @@ retention with attestation (target). Nothing requires a server to record.
 ## 10. Security, privacy, observability, cost, compliance
 
 - **Security/privacy**: everything local; the only network use is the one-time
-  model download. Recorded screens can contain secrets - redaction before mux
-  is a target, and the README must say so.
+  model download. Secrets are masked in narration and captions before
+  synthesis, and `redact{selector}` regions are blurred during the transcode.
+  The unredacted webm stays in the temp directory, which the README states.
 - **Observability**: the JSON summary is the run's diary; the manifest
   (target) persists it.
 - **Cost**: $0 per run (local TTS, local ffmpeg).
@@ -236,7 +237,7 @@ retention with attestation (target). Nothing requires a server to record.
 | Run manifest + `check` CLI | shipped (sidecar; embedding target) | MP4 metadata embedding |
 | Terminal capture | action exists (tmux), no terminal demo | gotty example |
 | PR attachment | shipped: composite action | - |
-| Redaction | none | before mux |
+| Redaction | shipped: text masking + marked regions blurred | automatic secret detection on screen |
 | Hosted rendering/retention | none | gated on demand |
 | Cross-platform | Linux tested | macOS/Windows CI |
 

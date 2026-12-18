@@ -10,7 +10,7 @@ export function buildManifest({ summary, video, tool }) {
     video: { path: summary.video, ...video },
     ...(summary.source ? { source: { webm: summary.source } } : {}),
     ...(summary.sync ? { sync: { ...summary.sync, method: 'flash-uavg' } } : {}),
-    marks: summary.plan.map((step) => {
+    marks: (summary.plan ?? []).map((step) => {
       const check = checks.get(step.atMs);
       return {
         atMs: step.atMs,

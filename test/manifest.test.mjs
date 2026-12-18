@@ -61,3 +61,13 @@ test('validateManifest names every problem it can see', () => {
 test('validateManifest rejects values that are not an object', () => {
   assert.deepEqual(validateManifest(null), ['manifest is not an object']);
 });
+
+test('a run without narration still gets a manifest with no marks', () => {
+  const manifest = buildManifest({
+    summary: { video: 'demo.mp4', actions: 2 },
+    video,
+    tool: { name: 'agenttape', version: '0.4.0' },
+  });
+  assert.deepEqual(manifest.marks, []);
+  assert.deepEqual(manifest.dropped, []);
+});

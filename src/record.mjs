@@ -6,6 +6,7 @@
 //   clickUntilText{selector,target,targetSelector,everyMs,max} clickRepeat{selector,times}
 //   clickIfVisible{selector,pauseMs} type{selector,text} wait{ms}
 //   tmux{session,text,enter,pauseMs} assertText{selector,includes} eval{js}
+//   redact{selector}  (blur the element's region for the whole video)
 // Any action may carry narration: a line, an array of lines, or "auto"
 // (spoken from the accessibility-snapshot diff of that action).
 // Narrated steps hold on screen until the line has been spoken, then move on.
@@ -19,6 +20,7 @@ import { toSrt, toVtt } from './captions.mjs';
 import { checkManifest } from './check.mjs';
 import { buildManifest } from './manifest.mjs';
 import { narrate, synthesize } from './narrate.mjs';
+import { blurFilter, redactText } from './redact.mjs';
 import { explain } from './summarize.mjs';
 import { calibrate, findFlashes, mapMark, parseSignalStats } from './sync.mjs';
 import { mux, transcode } from './transcode.mjs';
@@ -149,6 +151,8 @@ await page.evaluate(() => document.querySelector('div[style*="2147483647"]')?.re
 // live for it, so the final mix never regenerates speech.
 const marks = [];
 const spoken = new Set();
+// Regions the operator asked to hide; blurred during the transcode.
+const redactions = [];
 const markText = (text, clip, durationMs, box) => {
   // Repeating the same line again adds noise and steals time from new lines.
   if (!text || spoken.has(text)) return;
@@ -162,6 +166,8 @@ const snapshot = () => page.ariaSnapshotJSON({ depth: 8, boxes: true }).catch(()
 // Speak one line now, then hold the frame until it has been heard.
 async function hold(line, minimumMs = 0, box) {
   if (!line || noNarration) return sleep(minimumMs);
+  // Secrets are masked before they can reach the voice or the captions.
+  line = redactText(line);
   let clip = preClips.get(line);
   if (!clip) {
     try {
@@ -246,6 +252,14 @@ for (const a of actions) {
       await hold(a.narration === 'auto' ? await autoLine() : lines(a)[0], a.pauseMs ?? 600);
       break;
     }
+    case 'redact': {
+      const locator = page.locator(a.selector);
+      for (let i = 0; i < (await locator.count()); i++) {
+        const box = await locator.nth(i).boundingBox().catch(() => undefined);
+        if (box) redactions.push(box);
+      }
+      break;
+    }
     case 'eval':
       // Deliberate DOM-level escape hatch (e.g. clicking a control without
       // hover side effects); the page is the operator's own.
@@ -292,7 +306,8 @@ const videoMarks = marks.map((mark) => ({
   box: mark.box,
 }));
 
-const finalOut = out.endsWith('.mp4') ? transcode(webm, out) : webm;
+const blur = blurFilter(redactions, viewport);
+const finalOut = out.endsWith('.mp4') ? transcode(webm, out, blur) : webm;
 
 let narration = null;
 if (videoMarks.length && !noNarration) {
@@ -344,6 +359,7 @@ const summary = {
   video: finalOut,
   source: webm,
   actions: actions.length,
+  ...(redactions.length ? { redactions: redactions.length } : {}),
   sync: calibration,
   ...(narration ? {
     narration: narration.plan.length,
