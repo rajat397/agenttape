@@ -19,6 +19,13 @@ warning surface, not a gate. Blurring
 is applied during the transcode, so the raw webm in the temp directory is
 unredacted - do not share it.
 
+## Responsibility for what you record
+
+You are responsible for the recordings you make and share. A recorded page can
+contain personal data or third-party content; masking and blurring are
+best-effort, so review the output before publishing it. See `PRIVACY.md` and
+`SUPPORT.md`.
+
 ## Check a run
 
     agenttape record examples/flow-page.json --out demo.mp4

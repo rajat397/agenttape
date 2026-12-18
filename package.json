@@ -41,6 +41,8 @@
     "src/",
     "examples/",
     "docs/",
+    "PRIVACY.md",
+    "SUPPORT.md",
     "action.yml",
     "AGENTS.md",
     "SKILL.md",
