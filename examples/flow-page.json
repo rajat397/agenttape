@@ -1,21 +1,12 @@
 [
-  {"op":"goto","url":"https://rajat397.github.io/agentid-core/#flow","waitMs":2500,"narration":"The agent ID flow: one purchase, followed end to end."},
-  {"op":"scrollTo","selector":"#journey-begin","pauseMs":1500,"narration":"Scroll to where the journey begins."},
-  {"op":"click","selector":"#journey-begin","pauseMs":300},
-  {"op":"click","selector":"#journey-pause","pauseMs":200,"narration":"The journey auto-plays, so pause it and walk it step by step."},
-  {"op":"wait","ms":0,"narration":"A person asks an agent to buy ad credit. Asking is not permission: authority must be handed over, signed."},
-  {"op":"clickRepeat","selector":"#journey-next","times":4,"narration":[
-    "The issuer signs a permission slip: who, what, how much, until when - with both old and new cryptography.",
-    "The agent gets that slip and a key, but never the master key: it can ask, it cannot pay by itself.",
-    "A checkpoint rewrites the tool call into a standard envelope, and its own facts override the agent's.",
-    "A local judge checks signatures, limits and expiry against a signed rulebook - no call home."
-  ]},
-  {"op":"clickIfVisible","selector":"#flow-branch","pauseMs":1500,"narration":"The blocked branch: fifteen hundred dollars without a co-sign is held, not spent - a reviewer gets an approval request."},
-  {"op":"clickIfVisible","selector":"#flow-return","pauseMs":1500,"narration":"Back on the allowed path."},
-  {"op":"clickRepeat","selector":"#journey-next","times":3,"narration":[
-    "Only an allow reaches the shop. A denial sends nothing downstream, yet still writes a receipt.",
-    "Every decision becomes a signed receipt: what was asked, what was decided, and by whom.",
-    "The auditor takes all receipts home and checks them offline: the loop closes without us."
-  ]},
-  {"op":"click","selector":"#journey-replay","pauseMs":1500,"narration":"Replay restarts; pause holds any step to read."}
+  {"op": "goto", "url": "https://rajat397.github.io/agentid-core/#flow", "waitMs": 2500, "narration": "Here's the problem. You hand an agent a task, and it starts acting as you: spending your money, calling your services. Ask what it was allowed to do, and usually nobody can answer."},
+  {"op": "scrollTo", "selector": "#journey-begin", "pauseMs": 1500, "narration": "So let's follow one real purchase through the whole system, and see where trust is actually decided."},
+  {"op": "click", "selector": "#journey-begin", "pauseMs": 300},
+  {"op": "eval", "js": "document.getElementById('journey-pause').click()"},
+  {"op": "wait", "ms": 0, "narration": "It starts with a person. You ask an agent to buy ad credit. But the request is not the authority. You sign a narrow mandate: this agent, this action, this much money, this region."},
+  {"op": "clickRepeat", "selector": "#journey-next", "times": 4, "narration": ["The issuer turns your mandate into a certificate: who, what, how much, until when. Signed twice, ordinary and post-quantum, because today's signatures should still hold in ten years.", "The agent gets the certificate and a key. It never gets the downstream password. That's the first idea worth keeping: authority without secrets.", "Then a checkpoint catches every tool call and rewrites it into one standard envelope. And its own facts override the agent's. The agent cannot talk its way into more permission.", "A local judge checks the whole chain against a signed rulebook. No call home. That matters: the decision works offline, and there is no central server to trust, or to fail."]},
+  {"op": "clickIfVisible", "selector": "#flow-branch", "pauseMs": 1500, "narration": "Now the branch that answers the pain. Same agent, bigger amount, no co-sign. It is held, not spent, and a human gets the approval request. The system says no, and shows why."},
+  {"op": "clickIfVisible", "selector": "#flow-return", "pauseMs": 1500, "narration": "Back to the allowed path."},
+  {"op": "clickRepeat", "selector": "#journey-next", "times": 3, "narration": ["Only an allow reaches the shop. A deny sends nothing downstream, and still writes a receipt. Silence on failure is how trust dies. A recorded refusal is how it is built.", "Every decision becomes a signed receipt: what was asked, what was decided, by whom. Anyone can check it later without trusting whoever wrote it.", "And the auditor takes the receipts home and verifies offline. The loop closes. The proof does not depend on us being alive, online, or honest."]},
+  {"op": "click", "selector": "#journey-replay", "pauseMs": 1500, "narration": "That is the product, really: narrow authority, local decisions, and receipts you can check yourself. Replay to watch it again."}
 ]

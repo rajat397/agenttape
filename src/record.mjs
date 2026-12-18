@@ -5,7 +5,7 @@
 // Actions: goto{url,waitMs} scrollTo{selector,pauseMs} click{selector,pauseMs}
 //   clickUntilText{selector,target,targetSelector,everyMs,max} clickRepeat{selector,times}
 //   clickIfVisible{selector,pauseMs} type{selector,text} wait{ms}
-//   tmux{session,text,enter,pauseMs} assertText{selector,includes}
+//   tmux{session,text,enter,pauseMs} assertText{selector,includes} eval{js}
 // Any action may carry narration: a line, an array of lines, or "auto"
 // (spoken from the accessibility-snapshot diff of that action).
 // Narrated steps hold on screen until the line has been spoken, then move on.
@@ -40,7 +40,7 @@ const voice = flag('--voice');
 const speedFlag = flag('--speed');
 const speed = speedFlag === undefined ? undefined : Number(speedFlag);
 const vpIdx = argv.indexOf('--viewport');
-const [vw, vh] = (vpIdx >= 0 ? argv[vpIdx + 1] : '1280x800').split('x').map(Number);
+const [vw, vh] = (vpIdx >= 0 ? argv[vpIdx + 1] : '1920x1080').split('x').map(Number);
 const actions = JSON.parse(readFileSync(argv[1], 'utf8'));
 if (!Array.isArray(actions)) throw new Error('actions file must be a JSON array');
 const wantsAudio = !noNarration && actions.some((a) => a.narration);
@@ -72,7 +72,7 @@ if (!noNarration) {
 const videoDir = mkdtempSync(join(tmpdir(), 'agenttape-'));
 const browser = await chromium.launch({
   headless,
-  args: ['--window-size=' + (vw + 40) + ',' + (vh + 80), '--window-position=80,80', '--no-first-run'],
+  args: ['--start-maximized', '--window-position=0,0', '--window-size=' + (vw + 40) + ',' + (vh + 80), '--no-first-run'],
 });
 const context = await browser.newContext({
   viewport: { width: vw, height: vh },
@@ -209,6 +209,11 @@ for (const a of actions) {
       await hold(a.narration === 'auto' ? await autoLine() : lines(a)[0], a.pauseMs ?? 600);
       break;
     }
+    case 'eval':
+      // Deliberate DOM-level escape hatch (e.g. clicking a control without
+      // hover side effects); the page is the operator's own.
+      await page.evaluate(a.js);
+      break;
     case 'assertText': {
       const txt = (await page.locator(a.selector).first().textContent()) || '';
       if (!txt.includes(a.includes)) throw new Error(`assertText failed: ${a.selector} lacks ${JSON.stringify(a.includes)}`);
