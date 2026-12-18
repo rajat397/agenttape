@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.0
+- Marketplace readiness: PRIVACY.md (local runs, no service, artifacts in the
+  customer's GitHub), SUPPORT.md (issues, private vulnerability reporting,
+  no SLA), and a README responsibility note for recorded content.
+- Terminal capture example (gotty-served tmux recorded by the same tool).
+
 ## 0.8.0
 - The CI action takes `preview-url`: it is substituted for `{{PREVIEW_URL}}` in
   the actions file, so a workflow can point the recording at a deployed preview
