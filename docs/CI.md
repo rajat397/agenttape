@@ -28,7 +28,8 @@ jobs:
 ```
 
 Inputs: `actions-file` (required), `output`, `speed`, `voice`, `tts`,
-`captions`, `comment`, `artifact-name`, `browser-deps`, `github-token`.
+`captions`, `headless` (default true), `comment`, `artifact-name`,
+`browser-deps`, `github-token`.
 Outputs: `video`, `summary` (the run summary JSON).
 
 ## What runs

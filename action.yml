@@ -25,6 +25,9 @@ inputs:
   captions:
     description: Also write SRT and VTT captions
     default: "true"
+  headless:
+    description: Run Chromium headless (CI runners have no display)
+    default: "true"
   comment:
     description: Post a summary comment on the pull request
     default: "true"
@@ -100,10 +103,12 @@ runs:
         INPUT_VOICE: ${{ inputs.voice }}
         INPUT_TTS: ${{ inputs.tts }}
         INPUT_CAPTIONS: ${{ inputs.captions }}
+        INPUT_HEADLESS: ${{ inputs.headless }}
       run: |
         set -euo pipefail
         args=(record "$INPUT_ACTIONS" --out "$INPUT_OUTPUT" --speed "$INPUT_SPEED" --tts "$INPUT_TTS")
         if [ "$INPUT_CAPTIONS" = "true" ]; then args+=(--captions); fi
+        if [ "$INPUT_HEADLESS" = "true" ]; then args+=(--headless); fi
         if [ -n "$INPUT_VOICE" ]; then args+=(--voice "$INPUT_VOICE"); fi
         "$RUNNER_TEMP/agenttape-cli/node_modules/.bin/agenttape" "${args[@]}" | tee summary.json
         base="${INPUT_OUTPUT%.mp4}"
