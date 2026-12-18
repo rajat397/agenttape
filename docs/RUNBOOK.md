@@ -43,6 +43,9 @@ ffmpeg (`-movflags +faststart -pix_fmt yuv420p`). Actions with a
 `narration` line get spoken audio mixed at their marks and muxed as AAC
 (`--voice`, `--no-narration` to opt out). Missing ffmpeg fails loudly.
 
+A ready-made terminal example is `examples/terminal-gotty.json` (start the
+tmux session `agenttape-demo` and gotty first, as below).
+
 For terminal workflows, serve a tmux session via gotty
 (`gotty -a 127.0.0.1 -p 18099 -w tmux attach -t agentid-live`), point the
 recorder at `http://127.0.0.1:18099/`, and drive typing with `tmux` actions

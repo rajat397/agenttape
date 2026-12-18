@@ -55,6 +55,9 @@ recording must pass (unique frames, OCR-readable content, human view).
     npm install
     npx playwright-core install chromium   # browsers only; no system deps
     agenttape record examples/flow-page.json --out flow-demo.mp4
+    # terminal workflows: serve a tmux session, then record it
+    #   gotty -a 127.0.0.1 -p 18099 -w tmux attach -t agenttape-demo
+    agenttape record examples/terminal-gotty.json --out terminal-demo.mp4
 
 Requires `ffmpeg` on PATH for the webm -> mp4 transcode; the tool fails
 loudly if it is absent.

@@ -1,0 +1,6 @@
+[
+  {"op":"goto","url":"http://127.0.0.1:18099/","waitMs":2500,"narration":"The same recorder drives a terminal. This is a real tmux session, served as a page."},
+  {"op":"tmux","session":"agenttape-demo","text":"printf 'agenttape records terminal workflows too\\n'","pauseMs":1500,"narration":"Commands are typed into the real session, character by character."},
+  {"op":"tmux","session":"agenttape-demo","text":"node --version && ffmpeg -version | head -1","pauseMs":1500,"narration":"Output appears exactly as a human at the keyboard would see it."},
+  {"op":"wait","ms":800}
+]
