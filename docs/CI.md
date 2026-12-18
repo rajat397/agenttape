@@ -29,8 +29,23 @@ jobs:
 
 Inputs: `actions-file` (required), `output`, `speed`, `voice`, `tts`,
 `captions`, `headless` (default true), `comment`, `artifact-name`,
-`browser-deps`, `github-token`.
+`browser-deps`, `preview-url`, `github-token`.
 Outputs: `video`, `summary` (the run summary JSON).
+
+## Recording a preview or a local build
+
+The actions file may use `{{PREVIEW_URL}}` wherever a URL belongs; pass
+`preview-url` and the action substitutes it into a temporary copy:
+
+```yaml
+      - run: python3 -m http.server 4173 --directory dist &
+      - uses: rajat397/agenttape@main
+        with:
+          actions-file: examples/flow-page.json
+          preview-url: http://127.0.0.1:4173/
+```
+
+Without a `preview-url` the placeholder is an error, not a literal URL.
 
 ## What runs
 

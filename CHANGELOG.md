@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.0
+- The CI action takes `preview-url`: it is substituted for `{{PREVIEW_URL}}` in
+  the actions file, so a workflow can point the recording at a deployed preview
+  or a local server without editing the script.
+
 ## 0.7.0
 - Automatic secret detection on screen: after each action, visible leaf text is
   scanned with the same patterns as narration masking; every hit's region is
