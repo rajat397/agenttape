@@ -1,0 +1,148 @@
+name: agenttape
+description: Record an agent workflow as a narrated, verified MP4 and attach it to the pull request
+author: rajat397
+
+branding:
+  icon: video
+  color: purple
+
+inputs:
+  actions-file:
+    description: Path to the actions JSON file describing the workflow to record
+    required: true
+  output:
+    description: Output MP4 path
+    default: agenttape-demo.mp4
+  speed:
+    description: Speech speed, 0.7 to 1.1 (storyteller pace is below 1)
+    default: "0.9"
+  voice:
+    description: TTS voice name (Kokoro voices; empty uses the default)
+    default: ""
+  tts:
+    description: TTS engine, kokoro, flite or auto
+    default: auto
+  captions:
+    description: Also write SRT and VTT captions
+    default: "true"
+  comment:
+    description: Post a summary comment on the pull request
+    default: "true"
+  artifact-name:
+    description: Name of the uploaded artifact (empty skips the upload)
+    default: agenttape-run
+  browser-deps:
+    description: Install the Chromium system dependencies (Linux runners, uses sudo)
+    default: "false"
+  github-token:
+    description: Token used to comment on the pull request
+    default: ${{ github.token }}
+
+outputs:
+  video:
+    description: Path to the recorded MP4
+    value: ${{ steps.record.outputs.video }}
+  summary:
+    description: The run summary JSON printed by agenttape
+    value: ${{ steps.record.outputs.summary }}
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Node
+      uses: actions/setup-node@v4
+      with:
+        node-version: 22
+
+    - name: Install agenttape
+      shell: bash
+      run: npm install --global "$GITHUB_ACTION_PATH"
+
+    - name: Ensure ffmpeg
+      shell: bash
+      run: |
+        if command -v ffmpeg >/dev/null && command -v ffprobe >/dev/null; then exit 0; fi
+        if [ "$RUNNER_OS" = "Linux" ]; then
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
+        else
+          echo "ffmpeg is required; install it for $RUNNER_OS" >&2
+          exit 1
+        fi
+
+    - name: Install Chromium
+      shell: bash
+      env:
+        INPUT_BROWSER_DEPS: ${{ inputs.browser-deps }}
+      run: |
+        if [ "$INPUT_BROWSER_DEPS" = "true" ]; then
+          playwright-core install --with-deps chromium
+        else
+          playwright-core install chromium
+        fi
+
+    - name: Record
+      id: record
+      shell: bash
+      env:
+        INPUT_ACTIONS: ${{ inputs.actions-file }}
+        INPUT_OUTPUT: ${{ inputs.output }}
+        INPUT_SPEED: ${{ inputs.speed }}
+        INPUT_VOICE: ${{ inputs.voice }}
+        INPUT_TTS: ${{ inputs.tts }}
+        INPUT_CAPTIONS: ${{ inputs.captions }}
+      run: |
+        set -euo pipefail
+        args=(record "$INPUT_ACTIONS" --out "$INPUT_OUTPUT" --speed "$INPUT_SPEED" --tts "$INPUT_TTS")
+        if [ "$INPUT_CAPTIONS" = "true" ]; then args+=(--captions); fi
+        if [ -n "$INPUT_VOICE" ]; then args+=(--voice "$INPUT_VOICE"); fi
+        agenttape "${args[@]}" | tee summary.json
+        base="${INPUT_OUTPUT%.mp4}"
+        echo "video=$INPUT_OUTPUT" >> "$GITHUB_OUTPUT"
+        echo "base=$base" >> "$GITHUB_OUTPUT"
+        {
+          echo "summary<<AGENTTAPE_SUMMARY"
+          cat summary.json
+          echo "AGENTTAPE_SUMMARY"
+        } >> "$GITHUB_OUTPUT"
+
+    - name: Upload artifact
+      if: ${{ inputs.artifact-name != '' }}
+      uses: actions/upload-artifact@v4
+      with:
+        name: ${{ inputs.artifact-name }}
+        if-no-files-found: warn
+        path: |
+          ${{ inputs.output }}
+          ${{ steps.record.outputs.base }}.srt
+          ${{ steps.record.outputs.base }}.vtt
+          summary.json
+
+    - name: Comment on pull request
+      if: ${{ inputs.comment == 'true' && github.event_name == 'pull_request' }}
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+        RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        ARTIFACT: ${{ inputs.artifact-name }}
+      run: |
+        set -euo pipefail
+        node -e '
+          const summary = JSON.parse(require("fs").readFileSync("summary.json", "utf8"));
+          const rate = summary.sync?.rate;
+          const lines = [
+            "### agenttape run",
+            "",
+            `- sync: rate ${typeof rate === "number" ? rate.toFixed(4) : "n/a"} (anchor ${summary.sync?.t1 ?? "n/a"}s)`,
+            `- narration: ${summary.narration ?? 0} lines, engine ${summary.engine ?? "n/a"}`,
+            `- coverage: ${summary.coverage ?? "n/a"}, dropped: ${(summary.dropped ?? []).length}`,
+            ...(summary.verify ? [`- verify: ${summary.verify.filter((entry) => entry.pass).length}/${summary.verify.length} lines pass`] : []),
+            "",
+            `Video artifact: [${process.env.ARTIFACT}](${process.env.RUN_URL})`,
+            "",
+            "Recorded by agenttape. Lines are checked against the recorded frames; soft mismatches are warnings.",
+          ];
+          require("fs").writeFileSync("comment.md", lines.join("\n"));
+        '
+        gh pr comment "$PR_NUMBER" --body-file comment.md
