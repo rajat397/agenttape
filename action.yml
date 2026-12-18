@@ -56,7 +56,11 @@ runs:
 
     - name: Install agenttape
       shell: bash
-      run: npm install --global "$GITHUB_ACTION_PATH"
+      run: |
+        npm install --global "$GITHUB_ACTION_PATH"
+        # npm's global bin is not always on PATH on runners; later steps need
+        # both `agenttape` and the `playwright-core` CLI.
+        echo "$(npm prefix -g)/bin" >> "$GITHUB_PATH"
 
     - name: Ensure ffmpeg
       shell: bash
