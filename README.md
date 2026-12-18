@@ -8,6 +8,17 @@ agent (or a developer driving one) actually executed: a headed browser
 window, driven by a JSON action script, captured from the renderer's own
 frames — not from OS screen pixels — and transcoded to MP4.
 
+## Check a run
+
+    agenttape record examples/flow-page.json --out demo.mp4
+    agenttape check demo.agenttape.json
+
+The manifest beside the video records what was said, when, and how each line
+was checked. `check` re-hashes the video, compares its duration, and re-OCRs
+the lines that were OCR-verified; lines checked at capture time (page DOM) and
+lines it cannot re-derive are reported as `capture-time` / `unchecked`, never
+as pass. See `docs/design/FORMAT.md`.
+
 ## CI
 
 A composite GitHub Action records a workflow in CI, uploads the video and

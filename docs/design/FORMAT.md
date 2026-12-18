@@ -1,7 +1,8 @@
 # RFC-0001 - agenttape run manifest (evidence format)
 
-Status: draft, target. Nothing in this document is shipped except where the
-summary already carries the same fields.
+Status: draft. Shipped: the sidecar manifest written by every run, and the
+`agenttape check` CLI for video hash, duration and OCR-line re-checks. Target:
+MP4 metadata embedding, page-dom spot-checks, and versioning rules.
 
 ## Why
 

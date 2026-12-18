@@ -3,3 +3,4 @@ node_modules/
 *.srt
 *.vtt
 eng.traineddata
+*.agenttape.json

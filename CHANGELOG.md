@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.0
+- Each recorded run writes `<name>.agenttape.json`: format version, tool,
+  video sha256/duration/dimensions, sync calibration with its method, marks
+  with their verification provenance, captions, dropped lines, coverage.
+- `agenttape check <manifest>`: re-hashes the video, compares its duration,
+  and re-OCRs every line that was OCR-verified. Lines verified at capture time
+  report `capture-time`; anything it cannot re-derive reports `unchecked` -
+  never upgraded to pass. Exits non-zero on a failed check.
+
 ## 0.3.1
 - The composite action is verified in GitHub Actions (run 50283545767):
   summary comment on the PR and a video artifact uploaded.

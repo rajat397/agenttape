@@ -11,10 +11,13 @@
 // Narrated steps hold on screen until the line has been spoken, then move on.
 import { chromium } from 'playwright-core';
 import { execSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { toSrt, toVtt } from './captions.mjs';
+import { checkManifest } from './check.mjs';
+import { buildManifest } from './manifest.mjs';
 import { narrate, synthesize } from './narrate.mjs';
 import { explain } from './summarize.mjs';
 import { calibrate, findFlashes, mapMark, parseSignalStats } from './sync.mjs';
@@ -22,8 +25,46 @@ import { mux, transcode } from './transcode.mjs';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms ?? 0));
 const argv = process.argv.slice(2);
+const mediaMs = (file) => Math.round(Number(execSync(
+  `ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 ${JSON.stringify(file)}`,
+).toString().trim()) * 1000);
+const sha256 = (file) => createHash('sha256').update(readFileSync(file)).digest('hex');
+
+// agenttape check <manifest> - re-check a run without trusting the recorder.
+if (argv[0] === 'check' && argv[1]) {
+  const manifestPath = resolve(argv[1]);
+  const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+  const videoPath = resolve(dirname(manifestPath), manifest.video?.path ?? '');
+  manifest.video = { ...manifest.video, path: videoPath };
+  let ocr;
+  try {
+    const { createWorker } = await import('tesseract.js');
+    const worker = await createWorker('eng');
+    const frameDir = mkdtempSync(join(tmpdir(), 'agenttape-check-'));
+    ocr = async (atMs) => {
+      const mark = manifest.marks.find((entry) => entry.atMs === atMs);
+      const frame = join(frameDir, `f-${atMs}.png`);
+      const crop = mark?.box
+        ? `crop=${Math.round(mark.box.width)}:${Math.round(mark.box.height)}:${Math.round(mark.box.x)}:${Math.round(mark.box.y)},`
+        : '';
+      execSync(
+        `ffmpeg -y -loglevel error -i ${JSON.stringify(videoPath)} -ss ${atMs / 1000} -frames:v 1 ` +
+          `-vf "${crop}scale=iw*2:ih*2,format=gray" ${JSON.stringify(frame)}`,
+      );
+      return (await worker.recognize(frame)).data.text;
+    };
+  } catch {
+    // tesseract.js is optional: OCR marks then report unchecked, never pass.
+  }
+  const report = await checkManifest(manifest, { sha256, probe: (file) => ({ durationMs: mediaMs(file) }), ocr });
+  console.log(JSON.stringify(report, null, 2));
+  if (report.marks?.some((mark) => mark.status === 'unchecked'))
+    console.error('check: some lines are unchecked (install tesseract.js to re-check OCR lines)');
+  process.exit(report.pass ? 0 : 1);
+}
 if (argv[0] !== 'record' || !argv[1]) {
   console.error('usage: agenttape record <actions.json> --out <file.mp4> [--headless] [--viewport WxH]');
+  console.error('       agenttape check <file.agenttape.json>');
   process.exit(2);
 }
 const flag = (name) => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : undefined);
@@ -45,10 +86,6 @@ const actions = JSON.parse(readFileSync(argv[1], 'utf8'));
 if (!Array.isArray(actions)) throw new Error('actions file must be a JSON array');
 const wantsAudio = !noNarration && actions.some((a) => a.narration);
 if (wantsAudio && !out.endsWith('.mp4')) throw new Error('narration needs an .mp4 output; pass --out file.mp4 or --no-narration');
-
-const mediaMs = (file) => Math.round(Number(execSync(
-  `ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 ${JSON.stringify(file)}`,
-).toString().trim()) * 1000);
 
 // Pre-synthesize the authored script before the camera rolls: synthesis is
 // slow on CPU and would otherwise be recorded as dead air.
@@ -303,7 +340,7 @@ if (verify && narration) {
   }
 }
 
-console.log(JSON.stringify({
+const summary = {
   video: finalOut,
   source: webm,
   actions: actions.length,
@@ -321,7 +358,21 @@ console.log(JSON.stringify({
     ...(captions ? { captions: [out.replace(/\.mp4$/, '.srt'), out.replace(/\.mp4$/, '.vtt')] } : {}),
   } : {}),
   ...(verifyReport.length ? { verify: verifyReport } : {}),
-}, null, 2));
+};
+
+// The manifest is the checkable record: it travels with the video and
+// `agenttape check` re-derives what it can offline.
+if (finalOut.endsWith('.mp4')) {
+  const manifestPath = finalOut.replace(/\.mp4$/, '.agenttape.json');
+  const version = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
+  writeFileSync(manifestPath, JSON.stringify(buildManifest({
+    summary,
+    video: { sha256: sha256(finalOut), durationMs: mediaMs(finalOut), width: vw, height: vh, audio: 'aac' },
+    tool: { name: 'agenttape', version },
+  }), null, 2) + '\n');
+  summary.manifest = manifestPath;
+}
+console.log(JSON.stringify(summary, null, 2));
 
 // OCR is noisy on whole frames, so only an invented number fails the run;
 // a soft-word mismatch is printed as a warning for a human to judge.

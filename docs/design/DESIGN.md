@@ -232,7 +232,8 @@ retention with attestation (target). Nothing requires a server to record.
 | Browser workflow capture + narration | shipped | - |
 | Sync calibration | shipped | - |
 | Captions | shipped | - |
-| Verification with provenance | shipped (optional dependency) | manifest persisted |
+| Verification with provenance | shipped (optional dependency) | - |
+| Run manifest + `check` CLI | shipped (sidecar; embedding target) | MP4 metadata embedding |
 | Terminal capture | action exists (tmux), no terminal demo | gotty example |
 | PR attachment | shipped: composite action | - |
 | Redaction | none | before mux |

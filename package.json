@@ -1,6 +1,6 @@
 {
   "name": "agenttape",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "description": "Record what your agent did: a browser workflow as one narrated MP4, with a script grounded in source, synced audio, captions and a verification gate.",
   "license": "Apache-2.0",
   "type": "module",

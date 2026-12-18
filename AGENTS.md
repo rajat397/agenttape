@@ -15,8 +15,9 @@ Options: `--headless`, `--viewport WxH` (default 1920x1080), `--no-narration`,
 `--captions`, `--verify`.
 
 `node src/record.mjs` prints one JSON summary: `sync`, `narration`, `engine`,
-`coverage`, `dropped`, `plan`, `captions`, `verify`. Treat that output as the
-run's diary and quote it - never claim a video exists before reading it.
+`coverage`, `dropped`, `plan`, `captions`, `verify`, `manifest`. Treat that
+output as the run's diary and quote it - never claim a video exists before
+reading it. `node src/record.mjs check <manifest>` re-checks a finished run.
 
 ## Actions (JSON array, one object per step)
 
