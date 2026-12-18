@@ -1,8 +1,10 @@
 # RFC-0001 - agenttape run manifest (evidence format)
 
-Status: draft. Shipped: the sidecar manifest written by every run, and the
-`agenttape check` CLI for video hash, duration and OCR-line re-checks. Target:
-MP4 metadata embedding, page-dom spot-checks, and versioning rules.
+Status: draft. Shipped: the sidecar manifest written by every run, the same
+manifest embedded in the MP4 metadata (the embedded copy omits the file hash,
+which embedding changes; `check` reports it `unchecked`), `page-dom` marks
+carrying their DOM snippet, and the `agenttape check` CLI for video hash,
+duration and OCR-line re-checks. Target: versioning rules.
 
 ## Why
 

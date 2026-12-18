@@ -11,8 +11,13 @@ export async function checkManifest(manifest, deps) {
   const problems = validateManifest(manifest);
   if (problems.length) return { pass: false, problems };
 
-  const actual = deps.sha256(manifest.video.path);
-  if (actual !== manifest.video.sha256) problems.push(`video sha256 ${actual} does not match the manifest`);
+  // An embedded manifest cannot carry the hash of the file that contains it.
+  let hash = 'unchecked';
+  if (typeof manifest.video.sha256 === 'string') {
+    const actual = deps.sha256(manifest.video.path);
+    hash = actual === manifest.video.sha256 ? 'pass' : 'fail';
+    if (hash === 'fail') problems.push(`video sha256 ${actual} does not match the manifest`);
+  }
   const { durationMs } = deps.probe(manifest.video.path);
   if (Math.abs(durationMs - manifest.video.durationMs) > TOLERANCE_MS)
     problems.push(`video duration ${durationMs}ms differs from ${manifest.video.durationMs}ms`);
@@ -21,7 +26,7 @@ export async function checkManifest(manifest, deps) {
   for (const mark of manifest.marks) {
     if (mark.verifiedBy === 'page-dom') {
       // Verified by the page's own DOM at capture time; not re-derivable offline.
-      marks.push({ atMs: mark.atMs, status: 'capture-time' });
+      marks.push({ atMs: mark.atMs, status: 'capture-time', ...(mark.dom ? { dom: mark.dom } : {}) });
       continue;
     }
     if (mark.verifiedBy !== 'ocr' || !deps.ocr) {
@@ -31,5 +36,5 @@ export async function checkManifest(manifest, deps) {
     const score = scoreNarration(mark.text, await deps.ocr(mark.atMs));
     marks.push({ atMs: mark.atMs, status: score.pass ? 'pass' : 'fail', ...(score.pass ? {} : { missing: score.missing }) });
   }
-  return { pass: problems.length === 0 && marks.every((mark) => mark.status !== 'fail'), problems, marks };
+  return { pass: problems.length === 0 && marks.every((mark) => mark.status !== 'fail'), hash, problems, marks };
 }

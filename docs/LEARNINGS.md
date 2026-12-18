@@ -87,6 +87,8 @@ a human watches the result.
 | `boxblur=10` (luma) | ffmpeg 4.4 caps luma radius at 9 | transcode error |
 | `boxblur=9:2` | chroma radius defaults to luma; 4.4 caps chroma at 4 | "Invalid chroma_param radius value 9" |
 | Manifest builder assuming a plan | `--no-narration` runs have none | TypeError on a real run |
+| Manifest built inline instead of bound | the embed step referenced an undefined name | ReferenceError after a full run |
+| Validity requiring the file hash | an embedded manifest cannot hash its own container | check rejected a legitimate manifest |
 
 ## Measurement lessons
 

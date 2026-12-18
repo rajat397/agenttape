@@ -58,3 +58,22 @@ test('an invalid manifest is rejected before any check runs', async () => {
   assert.equal(report.marks, undefined);
   assert.ok(report.problems.length > 0);
 });
+
+test('a page-dom mark reports its DOM snippet so a human can spot-check it', async () => {
+  const withDom = {
+    ...manifest,
+    marks: [{ atMs: 2000, durationMs: 1000, text: 'Step 04 / 08', verifiedBy: 'page-dom',
+      dom: { selector: '#journey-count', text: '04 / 08' } }],
+  };
+  const report = await checkManifest(withDom, deps());
+  assert.deepEqual(report.marks[0], {
+    atMs: 2000, status: 'capture-time', dom: { selector: '#journey-count', text: '04 / 08' },
+  });
+});
+
+test('an embedded manifest has no file hash to check, and says so instead of passing it', async () => {
+  const embedded = { ...manifest, video: { path: 'demo.mp4', durationMs: 5000 } };
+  const report = await checkManifest(embedded, deps());
+  assert.equal(report.pass, true);
+  assert.ok(report.hash === 'unchecked');
+});

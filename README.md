@@ -19,10 +19,10 @@ unredacted - do not share it.
 ## Check a run
 
     agenttape record examples/flow-page.json --out demo.mp4
-    agenttape check demo.agenttape.json
+    agenttape check demo.agenttape.json   # or: agenttape check demo.mp4
 
-The manifest beside the video records what was said, when, and how each line
-was checked. `check` re-hashes the video, compares its duration, and re-OCRs
+The manifest is written beside the video and embedded in the MP4 metadata.
+It records what was said, when, and how each line was checked. `check` re-hashes the video, compares its duration, and re-OCRs
 the lines that were OCR-verified; lines checked at capture time (page DOM) and
 lines it cannot re-derive are reported as `capture-time` / `unchecked`, never
 as pass. See `docs/design/FORMAT.md`.

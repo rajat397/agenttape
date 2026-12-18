@@ -18,6 +18,7 @@ export function buildManifest({ summary, video, tool }) {
         text: step.text,
         ...(step.box ? { box: step.box } : {}),
         ...(check?.verifiedBy ? { verifiedBy: check.verifiedBy } : {}),
+        ...(check?.dom ? { dom: check.dom } : {}),
         ...(check && !check.verifiedBy && !check.unchecked
           ? { verifiedBy: 'ocr', verify: { pass: check.pass, missing: check.missing, soft: check.soft } }
           : {}),
@@ -29,6 +30,13 @@ export function buildManifest({ summary, video, tool }) {
   };
 }
 
+// The copy embedded in the MP4: the file hash cannot describe the file that
+// contains it, so it is omitted and `check` reports the hash as unchecked.
+export function embeddedManifest(manifest) {
+  const { sha256, ...video } = manifest.video;
+  return { ...manifest, video };
+}
+
 export function validateManifest(value) {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return ['manifest is not an object'];
   const problems = [];
@@ -36,7 +44,6 @@ export function validateManifest(value) {
   if (!value.video || typeof value.video !== 'object') problems.push('video is missing');
   else {
     if (typeof value.video.path !== 'string') problems.push('video.path is missing');
-    if (typeof value.video.sha256 !== 'string') problems.push('video.sha256 is missing');
     if (typeof value.video.durationMs !== 'number') problems.push('video.durationMs is missing');
   }
   if (!Array.isArray(value.marks)) problems.push('marks is not an array');

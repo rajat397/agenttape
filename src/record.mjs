@@ -18,12 +18,12 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { toSrt, toVtt } from './captions.mjs';
 import { checkManifest } from './check.mjs';
-import { buildManifest } from './manifest.mjs';
+import { buildManifest, embeddedManifest } from './manifest.mjs';
 import { narrate, synthesize } from './narrate.mjs';
 import { blurFilter, redactText } from './redact.mjs';
 import { explain } from './summarize.mjs';
 import { calibrate, findFlashes, mapMark, parseSignalStats } from './sync.mjs';
-import { mux, transcode } from './transcode.mjs';
+import { embed, mux, transcode } from './transcode.mjs';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms ?? 0));
 const argv = process.argv.slice(2);
@@ -34,9 +34,16 @@ const sha256 = (file) => createHash('sha256').update(readFileSync(file)).digest(
 
 // agenttape check <manifest> - re-check a run without trusting the recorder.
 if (argv[0] === 'check' && argv[1]) {
-  const manifestPath = resolve(argv[1]);
-  const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
-  const videoPath = resolve(dirname(manifestPath), manifest.video?.path ?? '');
+  const target = resolve(argv[1]);
+  // A bare MP4 is checked from the manifest embedded in its metadata.
+  const embedded = target.endsWith('.mp4')
+    ? execSync(
+        `ffprobe -v error -show_entries format_tags=agenttape -of default=noprint_wrappers=1:nokey=1 ${JSON.stringify(target)}`,
+      ).toString().trim()
+    : '';
+  if (target.endsWith('.mp4') && !embedded) throw new Error(`no embedded agenttape manifest in ${target}`);
+  const manifest = embedded ? JSON.parse(embedded) : JSON.parse(readFileSync(target, 'utf8'));
+  const videoPath = target.endsWith('.mp4') ? target : resolve(dirname(target), manifest.video?.path ?? '');
   manifest.video = { ...manifest.video, path: videoPath };
   let ocr;
   try {
@@ -153,18 +160,18 @@ const marks = [];
 const spoken = new Set();
 // Regions the operator asked to hide; blurred during the transcode.
 const redactions = [];
-const markText = (text, clip, durationMs, box) => {
+const markText = (text, clip, durationMs, box, dom) => {
   // Repeating the same line again adds noise and steals time from new lines.
   if (!text || spoken.has(text)) return;
   spoken.add(text);
-  marks.push({ wallMs: Date.now(), text, clip, durationMs, box });
+  marks.push({ wallMs: Date.now(), text, clip, durationMs, box, dom });
 };
 
 const viewport = { width: vw, height: vh };
 const snapshot = () => page.ariaSnapshotJSON({ depth: 8, boxes: true }).catch(() => undefined);
 
 // Speak one line now, then hold the frame until it has been heard.
-async function hold(line, minimumMs = 0, box) {
+async function hold(line, minimumMs = 0, box, dom) {
   if (!line || noNarration) return sleep(minimumMs);
   // Secrets are masked before they can reach the voice or the captions.
   line = redactText(line);
@@ -181,7 +188,7 @@ async function hold(line, minimumMs = 0, box) {
     }
   }
   const durationMs = mediaMs(clip);
-  markText(line, clip, durationMs, box);
+  markText(line, clip, durationMs, box, dom);
   await sleep(Math.max(minimumMs, durationMs + 300));
 }
 
@@ -214,7 +221,7 @@ for (const a of actions) {
           const counter = page.locator(a.targetSelector).first();
           const progress = ((await counter.textContent()) || '').trim();
           const box = await counter.boundingBox().catch(() => undefined);
-          await hold(`Step ${progress}`, 0, box ?? undefined);
+          await hold(`Step ${progress}`, 0, box ?? undefined, { selector: a.targetSelector, text: progress });
         } else {
           // Each step stops, is explained, then the next one starts.
           await hold(lines(a)[i]);
@@ -304,6 +311,7 @@ const videoMarks = marks.map((mark) => ({
   clip: mark.clip,
   durationMs: mark.durationMs,
   box: mark.box,
+  dom: mark.dom,
 }));
 
 const blur = blurFilter(redactions, viewport);
@@ -381,12 +389,24 @@ const summary = {
 if (finalOut.endsWith('.mp4')) {
   const manifestPath = finalOut.replace(/\.mp4$/, '.agenttape.json');
   const version = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
-  writeFileSync(manifestPath, JSON.stringify(buildManifest({
+  const manifest = buildManifest({
     summary,
     video: { sha256: sha256(finalOut), durationMs: mediaMs(finalOut), width: vw, height: vh, audio: 'aac' },
     tool: { name: 'agenttape', version },
-  }), null, 2) + '\n');
+  });
+  writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + '\n');
   summary.manifest = manifestPath;
+  // Carry the manifest inside the MP4 too, so it survives sharing; the sidecar
+  // keeps the hash of the final (post-embed) bytes.
+  {
+    embed(finalOut, JSON.stringify(embeddedManifest(manifest)));
+    writeFileSync(manifestPath, JSON.stringify({
+      ...manifest,
+      video: { ...manifest.video, sha256: sha256(finalOut) },
+      embedded: true,
+    }, null, 2) + '\n');
+    summary.embedded = true;
+  }
 }
 console.log(JSON.stringify(summary, null, 2));
 

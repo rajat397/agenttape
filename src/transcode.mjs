@@ -35,3 +35,22 @@ export function mux(video, audio, output) {
   if (target !== output) renameSync(target, output);
   return output;
 }
+
+// Copy the streams and write the manifest as a custom MP4 metadata tag.
+// `use_metadata_tags` keeps unknown keys instead of dropping them.
+export function embedArgs(input, output, manifestJson) {
+  return ['-y', '-loglevel', 'error', '-i', input,
+    '-map', '0', '-c', 'copy', '-movflags', 'use_metadata_tags',
+    '-metadata', `agenttape=${manifestJson}`, output];
+}
+
+export function embed(video, manifestJson) {
+  const target = `${video}.embed.mp4`;
+  const r = spawnSync('ffmpeg', embedArgs(video, target, manifestJson), { encoding: 'utf8' });
+  if (r.status !== 0) {
+    if (existsSync(target)) rmSync(target);
+    throw new Error(`ffmpeg embed failed: ${r.stderr || r.stdout}`);
+  }
+  renameSync(target, video);
+  return video;
+}

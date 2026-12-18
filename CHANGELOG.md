@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.6.0
+- The manifest is embedded in the MP4 metadata as well as written beside it
+  (`agenttape` tag), so it survives sharing; `agenttape check <video.mp4>`
+  reads it back. The embedded copy omits the file hash (a file cannot hash
+  itself) and `check` reports the hash as `unchecked` instead of passing it.
+- `page-dom` marks carry the DOM snippet (`{selector, text}`) that produced
+  them, so a third party can spot-check the line against the frame.
+
 ## 0.5.0
 - Secrets stay out of the output: narration and captions are masked
   (vendor-prefixed tokens, bearer values, long hex/JWT runs) before synthesis,

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { FORMAT, buildManifest, validateManifest } from '../src/manifest.mjs';
+import { FORMAT, buildManifest, embeddedManifest, validateManifest } from '../src/manifest.mjs';
 
 const summary = {
   video: 'demo.mp4',
@@ -70,4 +70,27 @@ test('a run without narration still gets a manifest with no marks', () => {
   });
   assert.deepEqual(manifest.marks, []);
   assert.deepEqual(manifest.dropped, []);
+});
+
+test('a page-dom mark carries the DOM snippet that produced it', () => {
+  const manifest = buildManifest({
+    summary: {
+      ...summary,
+      verify: [
+        { atMs: 100, text: 'Hello there.', pass: true, missing: [], soft: { matched: 1, total: 1 } },
+        { atMs: 3000, text: 'Step 03 / 08', pass: true, verifiedBy: 'page-dom',
+          dom: { selector: '#journey-count', text: '03 / 08' } },
+      ],
+    },
+    video, tool: { name: 'agenttape', version: '0.4.0' },
+  });
+  assert.deepEqual(manifest.marks[1].dom, { selector: '#journey-count', text: '03 / 08' });
+});
+
+test('the embedded copy omits the file hash, which embedding itself changes', () => {
+  const manifest = buildManifest({ summary, video, tool: { name: 'agenttape', version: '0.4.0' } });
+  const embedded = embeddedManifest(manifest);
+  assert.equal(embedded.video.sha256, undefined);
+  assert.equal(embedded.video.durationMs, manifest.video.durationMs);
+  assert.equal(embedded.marks.length, manifest.marks.length);
 });
