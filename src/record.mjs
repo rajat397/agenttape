@@ -20,9 +20,11 @@ import { dirname, join, resolve } from 'node:path';
 import { toSrt, toVtt } from './captions.mjs';
 import { checkManifest } from './check.mjs';
 import { buildManifest, embeddedManifest } from './manifest.mjs';
-import { kokoroOptions, narrate, synthesize } from './narrate.mjs';
+import { kokoroOptions, narrate, planSegments, synthesize } from './narrate.mjs';
 import { assessPacing, getProfile } from './pace.mjs';
 import { blurFilter, redactText, scanSecrets } from './redact.mjs';
+import { substitutePreview } from './preview.mjs';
+import { serve } from './serve.mjs';
 import { explain } from './summarize.mjs';
 import { calibrate, findFlashes, mapMark, parseSignalStats } from './sync.mjs';
 import { embed, mux, transcode } from './transcode.mjs';
@@ -164,6 +166,7 @@ const speed = speedFlag === undefined ? undefined : Number(speedFlag);
 const paceFlag = flag('--pace');
 // Pacing is the default now; `--pace off` opts out.
 const pace = paceFlag === 'off' ? undefined : paceFlag ?? 'narration-v1';
+const serveDir = flag('--serve');
 const vpIdx = argv.indexOf('--viewport');
 const [vw, vh] = (vpIdx >= 0 ? argv[vpIdx + 1] : '1920x1080').split('x').map(Number);
 const warnings = flagWarnings({ tts: engine, voice, speed });
@@ -178,9 +181,18 @@ if (!Array.isArray(actions)) throw new AgentTapeError('USAGE', 'actions file mus
 const wantsAudio = !noNarration && actions.some((a) => a.narration);
 if (wantsAudio && !out.endsWith('.mp4')) throw new Error('narration needs an .mp4 output; pass --out file.mp4 or --no-narration');
 
+const lines = (a) => (a.narration === undefined || a.narration === 'auto' ? [] : [].concat(a.narration));
+const resolvedDefaults = () => ({
+  tts: flag('--tts') ?? 'auto',
+  engine,
+  voice: voice ?? (engine === 'kokoro' ? 'af_heart' : 'slt'),
+  speed: kokoroOptions({ voice, speed }).speed,
+  pace: pace ?? 'off',
+  viewport: `${vw}x${vh}`,
+});
+
 // Pre-synthesize the authored script before the camera rolls: synthesis is
 // slow on CPU and would otherwise be recorded as dead air.
-const lines = (a) => (a.narration === undefined || a.narration === 'auto' ? [] : [].concat(a.narration));
 const preClips = new Map();
 if (!noNarration) {
   for (const line of new Set(actions.flatMap((a) => lines(a)))) {
@@ -196,6 +208,35 @@ if (!noNarration) {
     }
   }
 }
+
+// Plan before acting: the same lines and measured speech durations, laid out
+// sequentially, with no browser launched.
+if (argv.includes('--dry-run')) {
+  const planned = [];
+  let cursor = 0;
+  for (const action of actions) {
+    for (const line of lines(action)) {
+      const clip = preClips.get(line);
+      const durationMs = clip ? mediaMs(clip) : 0;
+      planned.push({ atMs: cursor, text: line, durationMs });
+      cursor += durationMs + 300;
+    }
+    if (action.narration === 'auto') planned.push({ atMs: cursor, text: 'auto (resolved at run time)', durationMs: 0 });
+  }
+  console.log(JSON.stringify(successEnvelope('record', {
+    dryRun: true,
+    defaults: resolvedDefaults(),
+    plan: planSegments(planned, planned.map((step) => step.durationMs)),
+    estimatedMs: cursor,
+    note: 'video length is unknown before recording; marks are laid out sequentially',
+  }), null, 2));
+  process.exit(0);
+}
+
+// The recorder owns the local server's lifecycle; {{PREVIEW_URL}} in the
+// actions file resolves to it, exactly like the CI action's preview-url.
+const server = serveDir ? await serve(serveDir) : undefined;
+if (server) actions = JSON.parse(substitutePreview(JSON.stringify(actions), server.url));
 
 const videoDir = mkdtempSync(join(tmpdir(), 'agenttape-'));
 const browser = await chromium.launch({
@@ -398,6 +439,7 @@ const m2 = await flashEnd();
 const webm = await page.video().path().catch(() => null);
 await context.close();
 await browser.close();
+await server?.close();
 if (!webm) throw new Error('no video produced (was the context closed?)');
 
 // Detect both flashes in the recording and map wall-clock marks onto it.
@@ -478,6 +520,7 @@ const summary = {
   video: finalOut,
   source: webm,
   actions: actions.length,
+  workdir: videoDir,
   ...(redactions.length
     ? { redactions: redactions.map(({ source, text }) => ({ source, ...(text ? { text } : {}) })) }
     : {}),
@@ -517,14 +560,7 @@ if (narration) {
 }
 
 // Resolved defaults are part of the contract: no default is hidden.
-summary.defaults = {
-  tts: flag('--tts') ?? 'auto',
-  engine,
-  voice: voice ?? (engine === 'kokoro' ? 'af_heart' : 'slt'),
-  speed: kokoroOptions({ voice, speed }).speed,
-  pace: pace ?? 'off',
-  viewport: `${vw}x${vh}`,
-};
+summary.defaults = resolvedDefaults();
 
 // The manifest is the checkable record: it travels with the video and
 // `agenttape check` re-derives what it can offline.

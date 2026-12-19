@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.12.0
+- `record --dry-run`: resolved defaults and the planned lines with measured
+  speech durations, no browser.
+- Durability: content-addressed TTS cache (text, engine, voice, speed, pace,
+  tool version); the work directory is reported; the manifest carries
+  `schemaVersion`.
+- `record --serve <dir>`: a loopback static server owned by the recorder
+  (`{{PREVIEW_URL}}` resolves to it); `file://` works without a server.
+- Docs: one-page agent path, error-code table (kept honest by a test that
+  scans the source), and the plan marked complete.
+
 ## 0.11.0
 - `agenttape doctor`: reports node, ffmpeg, ffprobe, cached Chromium revisions,
   kokoro/tesseract importability and free disk, with a `degraded` list for

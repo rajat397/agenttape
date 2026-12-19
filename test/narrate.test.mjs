@@ -1,6 +1,10 @@
 import { test } from 'node:test';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import assert from 'node:assert/strict';
-import { concatPlan, coverage, kokoroOptions, narrate, planSegments, mixArgs, segmentFilters, synthesize, GAP_MS } from '../src/narrate.mjs';
+import { cacheKey, concatPlan, coverage, kokoroOptions, narrate, planSegments, mixArgs, segmentFilters, synthesize, GAP_MS } from '../src/narrate.mjs';
 
 test('keeps every segment at its mark when narrations do not overlap', () => {
   const plan = planSegments([{ atMs: 0, text: 'a' }, { atMs: 5000, text: 'b' }], [1000, 1000]);
@@ -129,6 +133,7 @@ test('kokoroOptions clamps speed to what stays intelligible', () => {
 });
 
 test('a missing ffmpeg during speech synthesis is a typed, retryable error', async () => {
+  process.env.AGENTTAPE_CACHE_DIR = mkdtempSync(join(tmpdir(), 'agenttape-cache-'));
   const path = process.env.PATH;
   process.env.PATH = '/nonexistent';
   try {
@@ -138,5 +143,32 @@ test('a missing ffmpeg during speech synthesis is a typed, retryable error', asy
     );
   } finally {
     process.env.PATH = path;
+  }
+});
+
+test('cacheKey is stable for the same speech and different for any changed input', () => {
+  const base = { text: 'hello', engine: 'kokoro', voice: 'af_heart', speed: 0.92, version: '0.11.0' };
+  assert.equal(cacheKey(base), cacheKey({ ...base }));
+  assert.match(cacheKey(base), /^[a-f0-9]{64}$/);
+  for (const change of [{ voice: 'bf_emma' }, { speed: 0.85 }, { engine: 'flite' }, { pace: 'narration-v1' }, { text: 'other' }, { version: '0.12.0' }]) {
+    assert.notEqual(cacheKey({ ...base, ...change }), cacheKey(base), JSON.stringify(change));
+  }
+});
+
+test('a cached clip is reused without ffmpeg', async (t) => {
+  if (spawnSync('ffmpeg', ['-version']).status !== 0) return t.skip('ffmpeg unavailable');
+  const cache = mkdtempSync(join(tmpdir(), 'agenttape-cache-'));
+  process.env.AGENTTAPE_CACHE_DIR = cache;
+  try {
+    const first = await synthesize(['cache me once'], { engine: 'flite' });
+    const path = process.env.PATH;
+    process.env.PATH = '/nonexistent';
+    try {
+      assert.deepEqual(await synthesize(['cache me once'], { engine: 'flite' }), first);
+    } finally {
+      process.env.PATH = path;
+    }
+  } finally {
+    delete process.env.AGENTTAPE_CACHE_DIR;
   }
 });

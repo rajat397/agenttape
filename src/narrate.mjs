@@ -1,10 +1,21 @@
 // agenttape narration: synthesize one spoken clip per narrated action and mix
 // them onto the recording's timeline at the action marks.
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { AgentTapeError } from './errors.mjs';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
+
+const VERSION = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
+
+// Content address for one spoken line: the same speech in the same voice is
+// reused across runs; any change to any input is a different clip.
+export function cacheKey({ text, engine, voice, speed, pace, version }) {
+  return createHash('sha256')
+    .update(JSON.stringify([text, engine ?? '', voice ?? '', speed ?? '', pace ?? '', version ?? '']))
+    .digest('hex');
+}
 import { getProfile, planPacing } from './pace.mjs';
 
 // Keep a little air between two narrations so they never run together.
@@ -167,10 +178,25 @@ async function pacedClip(text, profile, { work, key, speak }) {
   return { clip: concatWithGaps(items, work, key), plan };
 }
 
-// One clip per text. Text goes through a file so no filter escaping is needed.
+// One clip per text, reused across runs through a content-addressed cache.
 // engine: "kokoro" (natural voices) or "flite" (always available with ffmpeg).
 // pace: optional profile name; when set, pauses and emphasis come from pace.mjs.
-export async function synthesize(texts, { engine = 'flite', voice, speed, dir, pace } = {}) {
+export async function synthesize(texts, options = {}) {
+  const { dir } = options;
+  const work = dir ?? mkdtempSync(join(tmpdir(), 'agenttape-voice-'));
+  // Durable by default: a failed rerun reuses every clip already spoken.
+  const cacheDir = join(process.env.AGENTTAPE_CACHE_DIR ?? join(homedir(), '.cache', 'agenttape'), 'tts');
+  mkdirSync(cacheDir, { recursive: true });
+  const cached = texts.map((text) => join(cacheDir, `${cacheKey({ ...options, text, version: VERSION })}.wav`));
+  const missing = texts.map((text, index) => ({ text, index })).filter(({ index }) => !existsSync(cached[index]));
+  if (missing.length) {
+    const fresh = await speakAll(missing.map(({ text }) => text), options);
+    missing.forEach(({ index }, i) => copyFileSync(fresh[i], cached[index]));
+  }
+  return cached;
+}
+
+async function speakAll(texts, { engine = 'flite', voice, speed, dir, pace } = {}) {
   const work = dir ?? mkdtempSync(join(tmpdir(), 'agenttape-voice-'));
   const profile = pace ? getProfile(pace) : null;
 

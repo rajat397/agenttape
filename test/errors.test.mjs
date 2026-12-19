@@ -28,3 +28,15 @@ test('exit codes separate success, failure, usage and unverified', () => {
   assert.equal(exitCode(new AgentTapeError('FFMPEG_FAILED', 'nope')), 1);
   assert.equal(exitCode(new AgentTapeError('UNVERIFIED', 'nope')), 3);
 });
+
+test('every error code thrown in src is declared, so the table cannot drift', async () => {
+  const { CODES } = await import('../src/errors.mjs');
+  const { readdirSync, readFileSync } = await import('node:fs');
+  const dir = new URL('../src/', import.meta.url);
+  const used = new Set();
+  for (const file of readdirSync(dir).filter((name) => name.endsWith('.mjs'))) {
+    for (const match of readFileSync(new URL(file, dir), 'utf8').matchAll(/new AgentTapeError\('([A-Z_]+)'/g)) used.add(match[1]);
+  }
+  assert.ok(used.size > 0);
+  for (const code of used) assert.ok(CODES.includes(code), `${code} is thrown but not declared in CODES`);
+});

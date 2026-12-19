@@ -90,7 +90,7 @@ for legacy artifacts (exit 3). Tests: test/doctor.test.mjs and the CLI spawn
 tests.
 Falsifier: doctor's probes do not correlate with real failures.
 
-### Phase 3 - Plan before act
+### Phase 3 - Plan before act - DONE (0.12.0)
 
 - `record --dry-run`: resolved config, per-line plan (text, atMs,
   durationMs, tempo, skipped), estimated duration, projected coverage, no
@@ -102,7 +102,7 @@ tolerance.
 Falsifier: the plan diverges from execution (then it is marketing, not a
 plan).
 
-### Phase 4 - Durability
+### Phase 4 - Durability - DONE (0.12.0)
 
 - Content-addressed TTS cache keyed by (text, engine, voice, speed,
   tool version); preserved work directory path printed in the envelope;
@@ -110,13 +110,13 @@ plan).
 - A failed rerun reuses every already-spoken clip (falsifier: near-zero
   hit rate -> drop the phase).
 
-### Phase 5 - Environment ownership
+### Phase 5 - Environment ownership - DONE (0.12.0)
 
 - `file://` support tested and documented first; add `--serve <dir>` with
   an owned lifecycle only if `file://` does not cover real cases.
 - PID-safe server guidance in the README in all cases (no `pkill -f`).
 
-### Phase 6 - Docs
+### Phase 6 - Docs - DONE (0.12.0)
 
 - One-page "run this as an agent" path.
 - Exit-code and error-code tables generated from the same source as the
@@ -149,3 +149,12 @@ The working tree currently carries uncommitted work from the feedback
 session (`docs/VOICE.md`, `src/pace.mjs`, edits to `record.mjs`,
 `narrate.mjs`, `manifest.mjs`, `AGENTS.md`). Reconcile or land that before
 Phase 1 so the contract is built on a known base.
+
+## Completion (0.12.0)
+
+All six phases are implemented and tested (125 tests): contract (0.10.x),
+truth surface (0.11.0), dry-run, durability (content-addressed TTS cache,
+manifest schemaVersion, workdir in the envelope), environment ownership
+(file:// documented; --serve with an owned lifecycle, verified end to end),
+and docs (agent path, error-code table kept honest by a test that scans the
+source). The 10-team trial in PRODUCT.md remains the open business item.

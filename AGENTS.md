@@ -12,7 +12,7 @@ it. Read `docs/LEARNINGS.md` before changing the pipeline.
 
 Options: `--headless`, `--viewport WxH` (default 1920x1080), `--no-narration`,
 `--tts kokoro|flite|auto`, `--voice NAME`, `--speed 0.7-1.1`,
-`--captions`, `--verify`.
+`--captions`, `--verify`, `--dry-run`, `--serve <dir>`.
 
 Exit codes: 0 success (check: verified), 1 failure (check: failed), 2 usage,
 3 unverified (check found `unchecked` marks; `--allow-unchecked` accepts them).

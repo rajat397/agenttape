@@ -2,6 +2,17 @@
 // The envelope is the interface; a stack trace is an implementation detail
 // that goes to stderr, never to stdout.
 
+// Every code the CLI can emit; tests keep the thrown codes in this list.
+export const CODES = [
+  'USAGE',
+  'UNVERIFIED',
+  'MANIFEST_INVALID',
+  'MANIFEST_ABSENT',
+  'FFMPEG_MISSING',
+  'FFMPEG_FAILED',
+  'INTERNAL',
+];
+
 // Exit-code classes: 0 success, 1 failure, 2 usage, 3 unverified.
 const EXIT_CODES = { USAGE: 2, UNVERIFIED: 3, MANIFEST_ABSENT: 3 };
 

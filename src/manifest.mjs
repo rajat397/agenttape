@@ -6,6 +6,7 @@ export function buildManifest({ summary, video, tool }) {
   const checks = new Map((summary.verify ?? []).map((entry) => [entry.atMs, entry]));
   return {
     format: FORMAT,
+    schemaVersion: 1,
     tool,
     video: { path: summary.video, ...video },
     ...(summary.source ? { source: { webm: summary.source } } : {}),

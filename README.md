@@ -32,12 +32,27 @@ stdout carries exactly one JSON envelope per run (`contract: 1`, `ok`,
 `command`, plus the run fields or a typed `error`); all logs go to stderr.
 
     agenttape doctor      # what this machine can do, before a long run
-    agenttape record ...   # exit 0 success, 1 failure, 2 usage
+    agenttape record ...   # [--dry-run] [--serve <dir>] [--speed 0.7-1.1]
     agenttape check ...    # exit 0 verified, 1 failed, 3 unverified
                            # (--allow-unchecked accepts unverified)
 
 Every envelope echoes the resolved defaults (`defaults`), and errors carry a
 stable `code` and `retryable`.
+
+| Code | Exit | Meaning |
+|---|---|---|
+| `USAGE` | 2 | bad flags, missing input file |
+| `UNVERIFIED` | 3 | check ran but some marks were unchecked |
+| `MANIFEST_ABSENT` | 3 | a valid video with no embedded manifest (legacy) |
+| `MANIFEST_INVALID` | 1 | the manifest cannot be read or parsed |
+| `FFMPEG_MISSING` | 1 | ffmpeg/ffprobe not on PATH (retryable) |
+| `FFMPEG_FAILED` | 1 | an ffmpeg step failed (retryable) |
+| `INTERNAL` | 1 | an unexpected error; the stack is on stderr |
+
+`record --dry-run` prints the resolved plan with no browser. `record --serve
+<dir>` starts a loopback static server for the run ({{PREVIEW_URL}} in the
+actions file resolves to it) and stops it afterwards; `file://` URLs work
+without any server.
 
 ## Check a run
 

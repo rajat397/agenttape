@@ -102,3 +102,8 @@ test('the manifest records which regions were redacted and why', () => {
   });
   assert.deepEqual(manifest.redactions, [{ source: 'auto', text: 'sk-[REDACTED]' }, { source: 'manual' }]);
 });
+
+test('the manifest carries a schema version for future formats', () => {
+  const manifest = buildManifest({ summary, video, tool: { name: 'agenttape', version: '0.4.0' } });
+  assert.equal(manifest.schemaVersion, 1);
+});
