@@ -1,0 +1,21 @@
+# agenttape
+> Record an agent's browser or terminal workflow as one narrated, verified MP4.
+
+## Use it
+- Install: npm install -g github:rajat397/agenttape
+- Probe this machine: agenttape doctor
+- Record: agenttape record <actions.json> --out <file.mp4> [--captions] [--verify]
+- Re-check a run: agenttape check <file.agenttape.json|file.mp4>
+
+## Read
+- AGENTS.md: operating contract for agents
+- SKILL.md: the agent skill
+- docs/design/DESIGN.md: high-level design, failure matrix, honesty split
+- docs/design/FORMAT.md: the run-manifest format (RFC)
+- docs/LEARNINGS.md: what works, what was rejected and why
+- docs/CI.md: the GitHub Action
+
+## Facts
+- Apache-2.0, Node ESM CLI, version 0.12.0
+- stdout is one JSON envelope per run; logs go to stderr
+- Exit codes: 0 success, 1 failure, 2 usage, 3 unverified
