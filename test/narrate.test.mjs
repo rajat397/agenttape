@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { coverage, kokoroOptions, narrate, planSegments, mixArgs, GAP_MS } from '../src/narrate.mjs';
+import { concatPlan, coverage, kokoroOptions, narrate, planSegments, mixArgs, segmentFilters, GAP_MS } from '../src/narrate.mjs';
 
 test('keeps every segment at its mark when narrations do not overlap', () => {
   const plan = planSegments([{ atMs: 0, text: 'a' }, { atMs: 5000, text: 'b' }], [1000, 1000]);
@@ -38,6 +38,31 @@ test('mixArgs pads the mix to the video length when the length is known', () => 
   const args = mixArgs(['/tmp/a.wav'], [{ atMs: 100 }], '/tmp/out.wav', { totalMs: 51000 });
   const graph = args[args.indexOf('-filter_complex') + 1];
   assert.match(graph, /apad=whole_dur=51000ms/);
+});
+
+test('concatPlan labels every resampled stream', () => {
+  const { graph } = concatPlan(
+    [{ file: 'a', pauseAfterMs: 0, pauseBeforeMs: 0 }, { file: 'b', pauseAfterMs: 0, pauseBeforeMs: 0 }],
+    16000,
+  );
+  assert.match(graph, /\[0:a\]aresample=16000\[a0\]/);
+  assert.match(graph, /\[1:a\]aresample=16000\[a1\]/);
+  assert.match(graph, /\[a0\]\[a1\]concat=n=2:v=0:a=1\[out\]/);
+});
+
+test('concatPlan inserts explicit silence between items', () => {
+  const { inputs, graph } = concatPlan(
+    [{ file: 'a', pauseAfterMs: 300, pauseBeforeMs: 0 }, { file: 'b', pauseAfterMs: 0, pauseBeforeMs: 0 }],
+    16000,
+  );
+  assert.ok(inputs.some((arg) => String(arg).includes('anullsrc=r=16000:cl=mono:d=0.300')));
+  assert.match(graph, /concat=n=3:v=0:a=1\[out\]/);
+});
+
+test('tiny tempo changes are skipped and segment edges are faded', () => {
+  assert.ok(!segmentFilters({ tempo: 0.99, volumeDb: 0 }).some((f) => f.startsWith('atempo')));
+  assert.ok(segmentFilters({ tempo: 0.9, volumeDb: 0 }).some((f) => f.startsWith('atempo')));
+  assert.ok(segmentFilters({ tempo: 1, volumeDb: 1 }).some((f) => f.startsWith('afade')));
 });
 
 test('mixArgs never pads unbounded: without a length the mix ends with the last clip', () => {

@@ -25,6 +25,10 @@ export function buildManifest({ summary, video, tool }) {
       };
     }),
     ...(summary.captions ? { captions: { srt: summary.captions[0], vtt: summary.captions[1] } } : {}),
+    ...(summary.engine ? { engine: summary.engine } : {}),
+    ...(summary.voice ? { voice: summary.voice } : {}),
+    ...(summary.pace ? { pace: summary.pace } : {}),
+    ...(summary.voiceQuality ? { voiceQuality: summary.voiceQuality } : {}),
     dropped: summary.dropped ?? [],
     redactions: summary.redactions ?? [],
     coverage: summary.coverage,

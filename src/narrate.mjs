@@ -4,6 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { getProfile, planPacing } from './pace.mjs';
 
 // Keep a little air between two narrations so they never run together.
 export const GAP_MS = 300;
@@ -84,20 +85,128 @@ export function kokoroOptions({ voice, speed } = {}) {
   };
 }
 
+function sampleRate(file) {
+  const probe = run('ffprobe', [
+    '-v', 'error', '-select_streams', 'a:0', '-show_entries', 'stream=sample_rate',
+    '-of', 'default=noprint_wrappers=1:nokey=1', file,
+  ]);
+  return Number(probe.stdout.trim()) || 16000;
+}
+
+// Artifact control: fade every edge (no clicks), skip near-unity atempo (it
+// smears more than it helps), keep emphasis bounded.
+export function segmentFilters(segment) {
+  const filters = [
+    'afade=t=in:st=0:d=0.008',
+    'areverse',
+    'afade=t=in:st=0:d=0.008',
+    'areverse',
+  ];
+  if (Math.abs(segment.tempo - 1) >= 0.03) filters.push(`atempo=${segment.tempo}`);
+  if (segment.volumeDb) filters.push(`volume=${segment.volumeDb}dB`);
+  return filters;
+}
+
+function shape(file, segment, work, key) {
+  const output = join(work, `${key}-shaped.wav`);
+  run('ffmpeg', ['-y', '-loglevel', 'error', '-i', file, '-af', segmentFilters(segment).join(','), output]);
+  return output;
+}
+
+// Pure: every input stream gets its own label, so the graph is always valid.
+export function concatPlan(items, rate) {
+  const inputs = [];
+  const filters = [];
+  const labels = [];
+  let index = 0;
+  for (const [i, item] of items.entries()) {
+    inputs.push('-i', item.file);
+    filters.push(`[${index}:a]aresample=${rate}[a${index}]`);
+    labels.push(`[a${index}]`);
+    index += 1;
+    const next = items[i + 1];
+    const gap = next ? Math.max(item.pauseAfterMs, next.pauseBeforeMs) : 0;
+    if (gap > 0) {
+      inputs.push('-f', 'lavfi', '-i', `anullsrc=r=${rate}:cl=mono:d=${(gap / 1000).toFixed(3)}`);
+      filters.push(`[${index}:a]aresample=${rate}[a${index}]`);
+      labels.push(`[a${index}]`);
+      index += 1;
+    }
+  }
+  filters.push(`${labels.join('')}concat=n=${labels.length}:v=0:a=1[out]`);
+  return { inputs, graph: filters.join(';') };
+}
+
+// Explicit silence between segments: deterministic, unlike tempo-stretched gaps.
+function concatWithGaps(items, work, key) {
+  const rate = sampleRate(items[0].file);
+  const { inputs, graph } = concatPlan(items, rate);
+  const output = join(work, `${key}.wav`);
+  run('ffmpeg', [
+    '-y', '-loglevel', 'error', ...inputs,
+    '-filter_complex', graph, '-map', '[out]', output,
+  ]);
+  return output;
+}
+
+// One paced clip per text: profile-driven pauses, bounded tempo/volume emphasis.
+async function pacedClip(text, profile, { work, key, speak }) {
+  const plan = planPacing(text, profile);
+  const items = [];
+  for (const [i, segment] of plan.segments.entries()) {
+    const raw = await speak(segment.text, join(work, `${key}-${i}.wav`));
+    items.push({
+      file: shape(raw, segment, work, `${key}-${i}`),
+      pauseAfterMs: segment.pauseAfterMs,
+      pauseBeforeMs: segment.pauseBeforeMs,
+    });
+  }
+  return { clip: concatWithGaps(items, work, key), plan };
+}
+
 // One clip per text. Text goes through a file so no filter escaping is needed.
 // engine: "kokoro" (natural voices) or "flite" (always available with ffmpeg).
-export async function synthesize(texts, { engine = 'flite', voice, speed, dir } = {}) {
+// pace: optional profile name; when set, pauses and emphasis come from pace.mjs.
+export async function synthesize(texts, { engine = 'flite', voice, speed, dir, pace } = {}) {
   const work = dir ?? mkdtempSync(join(tmpdir(), 'agenttape-voice-'));
-  if (engine === 'kokoro') return synthesizeKokoro(texts, kokoroOptions({ voice, speed }), work);
-  return texts.map((text, i) => {
-    const textFile = join(work, `line-${i}.txt`);
-    const clip = join(work, `line-${i}.wav`);
-    writeFileSync(textFile, text);
+  const profile = pace ? getProfile(pace) : null;
+
+  if (engine === 'kokoro') {
+    const options = kokoroOptions({ voice, speed });
+    if (!profile) return synthesizeKokoro(texts, options, work);
+    const tts = await loadKokoro();
+    const clips = [];
+    for (const [i, text] of texts.entries()) {
+      const speak = async (line, file) => {
+        const audio = await tts.generate(line, options);
+        await audio.save(file);
+        return file;
+      };
+      clips.push((await pacedClip(text, profile, { work, key: `k${i}`, speak })).clip);
+    }
+    return clips;
+  }
+
+  const fliteVoice = voice ?? 'rms';
+  let counter = 0;
+  const speak = (line) => {
+    const textFile = join(work, `seg-${counter}.txt`);
+    const clip = join(work, `seg-${counter}.wav`);
+    counter += 1;
+    writeFileSync(textFile, line);
     run('ffmpeg', [
-      '-y', '-loglevel', 'error', '-f', 'lavfi', '-i', `flite=textfile=${textFile}:voice=${voice ?? 'slt'}`, clip,
+      '-y', '-loglevel', 'error', '-f', 'lavfi',
+      '-i', `flite=textfile=${textFile}:voice=${fliteVoice}`, clip,
     ]);
     return clip;
-  });
+  };
+
+  if (!profile) return texts.map((text) => speak(text));
+  const clips = [];
+  for (const [i, text] of texts.entries()) {
+    clips.push((await pacedClip(text, profile, { work, key: `l${i}`, speak })).clip);
+  }
+  return clips;
 }
 
 let kokoroPromise;

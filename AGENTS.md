@@ -31,6 +31,12 @@ reading it. `node src/record.mjs check <manifest>` re-checks a finished run.
 Any action may carry `narration`: one line, an array (one line per repeated
 click), or `"auto"` (a11y-diff sentence - weakest; prefer authored lines).
 
+## Narration quality
+
+Before changing voice, pacing, or narration text, read `docs/VOICE.md`. Pacing
+(`--pace narration-v1`) is on by default, the manifest records engine/voice/pace,
+and the run reports a measured `voiceQuality` verdict (wpm, silence share).
+
 ## Rules
 
 1. **Script first, from the source of truth.** Read the product's own content

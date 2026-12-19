@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // agenttape record <actions.json> --out <file.mp4>
 //   [--headless] [--viewport WxH] [--no-narration] [--tts kokoro|flite|auto]
-//   [--voice NAME] [--speed 0.7-1.1] [--verify] [--captions]
+//   [--voice NAME] [--speed 0.7-1.1] [--pace narration-v1|off] [--strict-voice]
+//   [--verify] [--captions]
 // Actions: goto{url,waitMs} scrollTo{selector,pauseMs} click{selector,pauseMs}
 //   clickUntilText{selector,target,targetSelector,everyMs,max} clickRepeat{selector,times}
 //   clickIfVisible{selector,pauseMs} type{selector,text} wait{ms}
@@ -20,6 +21,7 @@ import { toSrt, toVtt } from './captions.mjs';
 import { checkManifest } from './check.mjs';
 import { buildManifest, embeddedManifest } from './manifest.mjs';
 import { narrate, synthesize } from './narrate.mjs';
+import { assessPacing, getProfile } from './pace.mjs';
 import { blurFilter, redactText, scanSecrets } from './redact.mjs';
 import { explain } from './summarize.mjs';
 import { calibrate, findFlashes, mapMark, parseSignalStats } from './sync.mjs';
@@ -89,6 +91,9 @@ if (engine === 'auto') engine = 'kokoro';
 const voice = flag('--voice');
 const speedFlag = flag('--speed');
 const speed = speedFlag === undefined ? undefined : Number(speedFlag);
+const paceFlag = flag('--pace');
+// Pacing is the default now; `--pace off` opts out.
+const pace = paceFlag === 'off' ? undefined : paceFlag ?? 'narration-v1';
 const vpIdx = argv.indexOf('--viewport');
 const [vw, vh] = (vpIdx >= 0 ? argv[vpIdx + 1] : '1920x1080').split('x').map(Number);
 const actions = JSON.parse(readFileSync(argv[1], 'utf8'));
@@ -103,13 +108,13 @@ const preClips = new Map();
 if (!noNarration) {
   for (const line of new Set(actions.flatMap((a) => lines(a)))) {
     try {
-      const [clip] = await synthesize([line], { engine, voice, speed });
+      const [clip] = await synthesize([line], { engine, voice, speed, pace });
       if (clip) preClips.set(line, clip);
     } catch (error) {
       if (engine !== 'kokoro') throw error;
       console.error(`kokoro unavailable (${error.message}); falling back to flite`);
       engine = 'flite';
-      const [clip] = await synthesize([line], { engine: 'flite' });
+      const [clip] = await synthesize([line], { engine: 'flite', pace });
       if (clip) preClips.set(line, clip);
     }
   }
@@ -411,6 +416,23 @@ const summary = {
   } : {}),
   ...(verifyReport.length ? { verify: verifyReport } : {}),
 };
+
+// Reproducibility: record the engine, voice and the exact pace profile used.
+summary.engine = engine;
+summary.voice = voice ?? (engine === 'flite' ? 'rms' : 'af_heart');
+if (pace) summary.pace = { profile: pace, spec: getProfile(pace) };
+
+// Voice quality gate: measured rate and silence share against research bands.
+if (narration) {
+  const voiceQuality = assessPacing(narration.plan, mediaMs(finalOut));
+  summary.voiceQuality = voiceQuality;
+  if (voiceQuality.warnings.length) {
+    console.error(`voice quality: ${voiceQuality.warnings.join('; ')}`);
+    if (argv.includes('--strict-voice')) {
+      throw new Error(`voice quality gate failed: ${voiceQuality.warnings.join('; ')}`);
+    }
+  }
+}
 
 // The manifest is the checkable record: it travels with the video and
 // `agenttape check` re-derives what it can offline.
