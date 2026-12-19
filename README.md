@@ -4,7 +4,7 @@ Record what your agent did, and let the recording explain itself. One MP4 of the
 browser or terminal workflow, narrated from the product's own source data, with
 a manifest anyone can re-check offline.
 
-![The agentid flow walkthrough, recorded and narrated by agenttape](assets/flow-preview.gif)
+![The agentid flow walkthrough, recorded and narrated by agenttape](docs/assets/flow-preview.gif)
 
 ## Pick your path
 

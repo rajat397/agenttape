@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>agenttape - record what your agent did, explained</title>
+<meta name="description" content="Your agent's workflow as one narrated MP4, scripted from the product's own source data, synced to the picture, and checkable offline. Open source, Apache-2.0." />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='2' y='2' width='28' height='28' rx='8' fill='%230A0E14' stroke='%23A78BFA' stroke-width='2'/%3E%3Ccircle cx='16' cy='16' r='5' fill='%23A78BFA'/%3E%3C/svg%3E" />
+<style>
+  :root {
+    --bg: #0A0E14;
+    --panel: #111826;
+    --ink: #E6EDF3;
+    --muted: #8B98A5;
+    --line: #1F2937;
+    --accent: #A78BFA;
+    --accent-soft: rgba(167, 139, 250, .12);
+    --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.6 Inter, "Helvetica Neue", Arial, sans-serif; }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 0 24px; }
+  header { position: sticky; top: 0; z-index: 10; backdrop-filter: blur(12px); background: rgba(10, 14, 20, .75); border-bottom: 1px solid var(--line); }
+  nav { display: flex; align-items: center; justify-content: space-between; height: 64px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; letter-spacing: -.01em; color: var(--ink); }
+  .brand svg { width: 26px; height: 26px; }
+  nav .links { display: flex; gap: 22px; font-size: 15px; }
+  nav .links a { color: var(--muted); }
+  nav .links a:hover { color: var(--ink); text-decoration: none; }
+  .hero { padding: 84px 0 48px; }
+  .kicker { font: 600 13px/1 var(--mono); letter-spacing: .18em; text-transform: uppercase; color: var(--accent); }
+  h1 { font-size: clamp(36px, 5vw, 58px); line-height: 1.08; letter-spacing: -.025em; margin: 18px 0 18px; max-width: 20ch; }
+  .sub { font-size: clamp(18px, 2.2vw, 22px); color: var(--muted); max-width: 62ch; margin: 0; }
+  .cta { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 30px; align-items: center; }
+  .cmd { display: flex; align-items: center; gap: 10px; border: 1px solid var(--line); background: var(--panel); border-radius: 10px; padding: 12px 16px; font-family: var(--mono); font-size: 14px; }
+  .cmd .prompt { color: var(--accent); }
+  .btn { border: 1px solid var(--accent); color: var(--bg); background: var(--accent); border-radius: 10px; padding: 12px 18px; font-weight: 600; font-size: 15px; }
+  .btn:hover { text-decoration: none; filter: brightness(1.08); }
+  .shot { margin: 44px 0 0; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: var(--panel); }
+  .shot img { display: block; width: 100%; height: auto; }
+  .shot figcaption { padding: 12px 16px; font-size: 14px; color: var(--muted); border-top: 1px solid var(--line); }
+  section { padding: 64px 0; border-top: 1px solid var(--line); }
+  h2 { font-size: clamp(26px, 3.4vw, 36px); letter-spacing: -.02em; margin: 0 0 12px; }
+  .lead { color: var(--muted); max-width: 70ch; margin: 0 0 28px; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  .card { border: 1px solid var(--line); border-radius: 12px; padding: 20px 22px; background: var(--panel); }
+  .card h3 { margin: 0 0 8px; font-size: 17px; }
+  .card p { margin: 0; color: var(--muted); font-size: 15.5px; }
+  .card .mono { font-family: var(--mono); font-size: 13.5px; color: var(--ink); }
+  .steps { display: grid; gap: 14px; counter-reset: step; }
+  .step { display: grid; grid-template-columns: 46px 1fr; gap: 16px; align-items: start; }
+  .step::before { counter-increment: step; content: counter(step, decimal-leading-zero); font: 600 15px/1 var(--mono); color: var(--accent); padding-top: 4px; }
+  .step b { display: block; margin-bottom: 2px; }
+  .step p { margin: 0; color: var(--muted); }
+  table { width: 100%; border-collapse: collapse; font-size: 15px; }
+  th, td { text-align: left; padding: 10px 12px 10px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .08em; }
+  code, .code { font-family: var(--mono); font-size: 13.5px; background: var(--accent-soft); border-radius: 5px; padding: 2px 6px; }
+  pre { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; overflow-x: auto; font-family: var(--mono); font-size: 13.5px; line-height: 1.55; }
+  pre code { background: none; padding: 0; }
+  .honest { border-left: 3px solid var(--accent); padding-left: 18px; color: var(--muted); }
+  footer { border-top: 1px solid var(--line); padding: 36px 0 48px; color: var(--muted); font-size: 14px; display: flex; flex-wrap: wrap; gap: 16px; justify-content: space-between; }
+  @media (max-width: 720px) { .two { grid-template-columns: 1fr; } nav .links { display: none; } .hero { padding-top: 56px; } }
+</style>
+</head>
+<body>
+
+<header>
+  <nav class="wrap">
+    <a class="brand" href="#top" aria-label="agenttape home">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="2" y="2" width="28" height="28" rx="8" fill="none" stroke="#A78BFA" stroke-width="2"/><circle cx="16" cy="16" r="5" fill="#A78BFA"/></svg>
+      agenttape
+    </a>
+    <div class="links">
+      <a href="#how">How it works</a>
+      <a href="#check">Check a run</a>
+      <a href="#paths">Use it</a>
+      <a href="#honest">Limits</a>
+      <a href="https://github.com/rajat397/agenttape">GitHub</a>
+    </div>
+  </nav>
+</header>
+
+<main id="top">
+  <div class="wrap hero">
+    <div class="kicker">The tape that explains itself</div>
+    <h1>Your agent did the work. This shows it.</h1>
+    <p class="sub">One MP4 of the browser or terminal workflow, narrated from the product's own source data, synced to the picture, and shipped with a manifest anyone can re-check offline.</p>
+    <div class="cta">
+      <span class="cmd"><span class="prompt">$</span> npm install -g github:rajat397/agenttape</span>
+      <a class="btn" href="#how">See how it works</a>
+    </div>
+    <figure class="shot">
+      <img src="assets/flow-preview.gif" alt="Animated preview: the agentid flow page walked step by step with narration" />
+      <figcaption>The agentid flow walkthrough - recorded, narrated and checked by agenttape. One frame every three seconds.</figcaption>
+    </figure>
+  </div>
+
+  <section>
+    <div class="wrap">
+      <h2>You know the ritual.</h2>
+      <p class="lead">Your agent finishes real work, and the evidence is three screenshots in chat and a paragraph of summary. The moment that mattered is usually the frame you forgot to take. Everyone else has to take your word for what happened.</p>
+      <div class="two">
+        <div class="card">
+          <h3>What you get today</h3>
+          <p>Stills that prove nothing, a trace nobody reads, and a "trust me" at the end.</p>
+        </div>
+        <div class="card">
+          <h3>What agenttape makes</h3>
+          <p>A recording of the run that explains each step in plain words while it is on screen - and a manifest that says how every claim was checked, so trust is optional.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="how">
+    <div class="wrap">
+      <h2>How it works</h2>
+      <p class="lead">Four steps, each one a fix for a way this usually goes wrong.</p>
+      <div class="steps">
+        <div class="step"><div><b>The script comes from the source, not the screen.</b><p>The lines are authored from the product's own data - its journey JSON, docs, types - never from screenshots. A screenshot knows what a step looked like; the source knows what it was.</p></div></div>
+        <div class="step"><div><b>The recorder films the browser's own drawing and anchors the clock.</b><p>A magenta flash at a known instant is detected in the video, so wall-clock marks map onto the real timeline. The measured drift rate corrects the rest.</p></div></div>
+        <div class="step"><div><b>Each step holds until it has been explained.</b><p>Speech is spoken and placed at its mark; the next action waits. Nothing is explained after it has left the screen, and two voices never overlap - a line that cannot fit is dropped and reported.</p></div></div>
+        <div class="step"><div><b>The run leaves a manifest, and the manifest is checkable.</b><p>Sync calibration, the plan, and how each line was verified travel beside the video and inside its metadata.</p></div></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="check">
+    <div class="wrap">
+      <h2>Check a run without trusting the recorder.</h2>
+      <p class="lead">The manifest is the point. Anyone can re-derive what it claims.</p>
+      <pre><code>$ agenttape check demo.agenttape.json    # or: agenttape check demo.mp4
+$ echo $?
+0    verified    1    failed    3    unverified</code></pre>
+      <p class="lead">It re-hashes the video, compares its duration and re-OCRs the lines that were OCR-verified. Lines checked at capture time say so. Anything it cannot check is reported <code>unchecked</code> - never as pass.</p>
+    </div>
+  </section>
+
+  <section id="paths">
+    <div class="wrap">
+      <h2>Pick your path</h2>
+      <table>
+        <tr><th>You are</th><th>First command</th></tr>
+        <tr><td>A developer watching your own run</td><td><code>agenttape record examples/flow-page.json --out demo.mp4 --captions</code></td></tr>
+        <tr><td>An agent driving the recorder</td><td>read <a href="https://github.com/rajat397/agenttape/blob/main/AGENTS.md"><code>AGENTS.md</code></a> or <a href="https://github.com/rajat397/agenttape/blob/main/SKILL.md"><code>SKILL.md</code></a>, then <code>agenttape doctor</code></td></tr>
+        <tr><td>A CI pipeline</td><td><code>uses: rajat397/agenttape@v0.12.0</code> (see <a href="https://github.com/rajat397/agenttape/blob/main/docs/CI.md">docs/CI.md</a>)</td></tr>
+        <tr><td>Working from a clone</td><td><code>npm install &amp;&amp; npx playwright-core install chromium &amp;&amp; npm run demo</code></td></tr>
+      </table>
+      <p class="lead" style="margin-top:18px">Needs Node 18+, <code>ffmpeg</code>/<code>ffprobe</code> on PATH and a Playwright Chromium. The npm name <code>agenttape</code> belongs to another project, so install from GitHub.</p>
+    </div>
+  </section>
+
+  <section id="honest">
+    <div class="wrap">
+      <h2>Honest edges</h2>
+      <p class="honest">Secret handling is best-effort: narration text is masked, visible text is scanned and blurred, explicit regions can be redacted - review the video before sharing. It records the browser viewport, not the OS window. Typing is script-driven and the voice is synthesised speech. There are no paying customers yet.</p>
+    </div>
+  </section>
+</main>
+
+<footer class="wrap">
+  <span>agenttape - Apache-2.0 - v0.12.0</span>
+  <span><a href="https://github.com/rajat397/agenttape">GitHub</a> · <a href="https://github.com/rajat397/agenttape/tree/main/docs">Design docs</a> · <a href="https://github.com/rajat397/agenttape/blob/main/PRIVACY.md">Privacy</a> · <a href="https://github.com/rajat397/agenttape/blob/main/SUPPORT.md">Support</a></span>
+</footer>
+
+</body>
+</html>
