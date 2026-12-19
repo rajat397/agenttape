@@ -3,7 +3,7 @@
 // that goes to stderr, never to stdout.
 
 // Exit-code classes: 0 success, 1 failure, 2 usage, 3 unverified.
-const EXIT_CODES = { USAGE: 2, UNVERIFIED: 3 };
+const EXIT_CODES = { USAGE: 2, UNVERIFIED: 3, MANIFEST_ABSENT: 3 };
 
 export class AgentTapeError extends Error {
   constructor(code, message, { retryable = false, detail } = {}) {

@@ -31,6 +31,7 @@ best-effort, so review the output before publishing it. See `PRIVACY.md` and
 stdout carries exactly one JSON envelope per run (`contract: 1`, `ok`,
 `command`, plus the run fields or a typed `error`); all logs go to stderr.
 
+    agenttape doctor      # what this machine can do, before a long run
     agenttape record ...   # exit 0 success, 1 failure, 2 usage
     agenttape check ...    # exit 0 verified, 1 failed, 3 unverified
                            # (--allow-unchecked accepts unverified)

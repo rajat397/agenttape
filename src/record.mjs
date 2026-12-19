@@ -14,8 +14,8 @@
 import { chromium } from 'playwright-core';
 import { execSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdtempSync, readdirSync, readFileSync, statfsSync, writeFileSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { toSrt, toVtt } from './captions.mjs';
 import { checkManifest } from './check.mjs';
@@ -28,6 +28,7 @@ import { calibrate, findFlashes, mapMark, parseSignalStats } from './sync.mjs';
 import { embed, mux, transcode } from './transcode.mjs';
 import { AgentTapeError, errorEnvelope, exitCode, successEnvelope } from './errors.mjs';
 import { checkExitCode } from './check.mjs';
+import { buildReport, flagWarnings } from './doctor.mjs';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms ?? 0));
 const argv = process.argv.slice(2);
@@ -59,7 +60,8 @@ if (argv[0] === 'check' && argv[1]) {
   } catch (error) {
     fatal(new AgentTapeError('MANIFEST_INVALID', `cannot read ${target}: ${error.message}`));
   }
-  if (target.endsWith('.mp4') && !embedded) fatal(new AgentTapeError('MANIFEST_INVALID', `no embedded agenttape manifest in ${target}`));
+  // A valid video without a manifest is a legacy artifact: unverifiable, said plainly.
+  if (target.endsWith('.mp4') && !embedded) fatal(new AgentTapeError('MANIFEST_ABSENT', `no embedded agenttape manifest in ${target}`));
   let manifest;
   try {
     manifest = embedded ? JSON.parse(embedded) : JSON.parse(readFileSync(target, 'utf8'));
@@ -98,6 +100,49 @@ if (argv[0] === 'check' && argv[1]) {
     console.error('check: some lines are unchecked (install tesseract.js to re-check OCR lines)');
   process.exit(checkExitCode(report, { allowUnchecked: argv.includes('--allow-unchecked') }));
 }
+if (argv[0] === 'doctor') {
+  const probe = (command) => {
+    try {
+      return execSync(`${command} -version`).toString().split('\n')[0].trim();
+    } catch {
+      return undefined;
+    }
+  };
+  const chromium = (() => {
+    try {
+      return readdirSync(join(homedir(), '.cache', 'ms-playwright')).filter((name) => name.startsWith('chromium-')).join(',') || undefined;
+    } catch {
+      return undefined;
+    }
+  })();
+  const importable = async (specifier) => {
+    try {
+      await import(specifier);
+      return 'importable';
+    } catch {
+      return undefined;
+    }
+  };
+  const disk = (() => {
+    try {
+      const stats = statfsSync('.');
+      return `${Math.round((stats.bavail * stats.bsize) / 1e9)} GB free`;
+    } catch {
+      return undefined;
+    }
+  })();
+  const { capabilities, degraded } = buildReport({
+    node: process.version,
+    ffmpeg: probe('ffmpeg'),
+    ffprobe: probe('ffprobe'),
+    chromium,
+    kokoro: await importable('kokoro-js'),
+    tesseract: await importable('tesseract.js'),
+    disk,
+  });
+  console.log(JSON.stringify(successEnvelope('doctor', { capabilities, degraded }), null, 2));
+  process.exit(0);
+}
 if (argv[0] !== 'record' || !argv[1]) {
   console.error('usage: agenttape record <actions.json> --out <file.mp4> [--headless] [--viewport WxH]');
   console.error('       agenttape check <file.agenttape.json> [--allow-unchecked]');
@@ -121,6 +166,8 @@ const paceFlag = flag('--pace');
 const pace = paceFlag === 'off' ? undefined : paceFlag ?? 'narration-v1';
 const vpIdx = argv.indexOf('--viewport');
 const [vw, vh] = (vpIdx >= 0 ? argv[vpIdx + 1] : '1920x1080').split('x').map(Number);
+const warnings = flagWarnings({ tts: engine, voice, speed });
+for (const warning of warnings) console.error(`warning: ${warning}`);
 let actions;
 try {
   actions = JSON.parse(readFileSync(argv[1], 'utf8'));
@@ -195,6 +242,8 @@ const marks = [];
 const spoken = new Set();
 // Regions to hide (explicit or auto-detected secrets); blurred during the transcode.
 const redactions = [];
+// Capabilities that were requested but degraded during the run.
+const degraded = [];
 const markText = (text, clip, durationMs, box, dom) => {
   // Repeating the same line again adds noise and steals time from new lines.
   if (!text || spoken.has(text)) return;
@@ -219,6 +268,7 @@ async function hold(line, minimumMs = 0, box, dom) {
       // Model download or runtime failure: keep the recording usable with flite.
       console.error(`kokoro unavailable (${error.message}); falling back to flite`);
       engine = 'flite';
+      degraded.push('kokoro');
       [clip] = await synthesize([line], { engine: 'flite' });
     }
   }
@@ -431,6 +481,8 @@ const summary = {
   ...(redactions.length
     ? { redactions: redactions.map(({ source, text }) => ({ source, ...(text ? { text } : {}) })) }
     : {}),
+  ...(warnings.length ? { warnings } : {}),
+  ...(degraded.length ? { degraded: [...new Set(degraded)] } : {}),
   sync: calibration,
   ...(narration ? {
     narration: narration.plan.length,

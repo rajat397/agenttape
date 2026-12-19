@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.11.0
+- `agenttape doctor`: reports node, ffmpeg, ffprobe, cached Chromium revisions,
+  kokoro/tesseract importability and free disk, with a `degraded` list for
+  required capabilities that are missing.
+- Flag warnings instead of silently inert flags (`--speed` or a Kokoro voice
+  with flite), and a `degraded` entry when Kokoro was requested but fell back.
+- A valid MP4 without an embedded manifest is reported as `MANIFEST_ABSENT`
+  (exit 3, unverified) instead of a generic invalid-manifest error.
+
 ## 0.10.1
 - ffmpeg failures are typed everywhere (`FFMPEG_MISSING` / `FFMPEG_FAILED`,
   retryable), completing the Phase 1 acceptance item that 0.10.0 left as a

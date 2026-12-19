@@ -68,7 +68,7 @@ it is a footnote, and a footnote is not a pass.
 Falsifier: the envelope needs more than one object on stdout, or codes do
 not map cleanly to exit classes.
 
-### Phase 2 - Truth surface
+### Phase 2 - Truth surface - DONE (0.11.0)
 
 - `agenttape doctor --json`: node, ffmpeg/ffprobe, cached chromium revision
   vs `playwright-core`, flite voices, kokoro importable, tesseract, disk
@@ -83,6 +83,11 @@ not map cleanly to exit classes.
 
 Acceptance: every runtime failure observed in the feedback is either
 predicted by `doctor` or classifiable by an error code.
+
+Met in 0.11.0: `doctor` (capabilities + `degraded`), flag `warnings`,
+`degraded` in the record envelope on a Kokoro fallback, `MANIFEST_ABSENT`
+for legacy artifacts (exit 3). Tests: test/doctor.test.mjs and the CLI spawn
+tests.
 Falsifier: doctor's probes do not correlate with real failures.
 
 ### Phase 3 - Plan before act
