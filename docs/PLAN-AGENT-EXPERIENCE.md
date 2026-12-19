@@ -47,7 +47,7 @@ throw.
 
 ## Phases (ranked by what unblocks what)
 
-### Phase 1 - Contract skeleton (foundation)
+### Phase 1 - Contract skeleton (foundation) - DONE (0.10.0)
 
 - `bin/agenttape` wrapper + executable bit; README states the supported
   invocation.
@@ -56,9 +56,14 @@ throw.
 - Exit-code table + typed `AgentTapeError` class with codes and `retryable`.
 - Envelope version field (`contract: 1`) and echoed resolved defaults.
 
-Acceptance (TDD): `agenttape record ... 2>&1 | jq .` parses; a spawned run's
-exit code alone separates usage/runtime/verify; a forced ffmpeg failure
-yields `FFMPEG_*` with `retryable`.
+Acceptance (TDD), met: `bin/agenttape` is executable and declared; stdout is
+one envelope (`contract`, `ok`, `command`) with typed `error {code, message,
+retryable}`; exit classes 0/1/2/3 with `checkExitCode`; resolved defaults are
+echoed. Tests: `test/errors.test.mjs`, `test/contract.test.mjs`,
+`test/cli.test.mjs` (spawned CLI); smoke run verified envelope + defaults +
+auto redaction. Remaining from the acceptance text: classifying every ffmpeg
+failure site (transcode/narrate still throw plain errors where they are not
+yet typed).
 Falsifier: the envelope needs more than one object on stdout, or codes do
 not map cleanly to exit classes.
 

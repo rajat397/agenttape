@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.10.0
+- The CLI contract: `bin/agenttape` entrypoint; exactly one JSON envelope on
+  stdout (`contract: 1`, `ok`, `command`), logs on stderr; typed errors
+  (`code`, `retryable`); exit classes 0/1/2/3 with `check --allow-unchecked`;
+  resolved defaults echoed in every record envelope.
+
 ## 0.9.0
 - Marketplace readiness: PRIVACY.md (local runs, no service, artifacts in the
   customer's GitHub), SUPPORT.md (issues, private vulnerability reporting,

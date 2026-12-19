@@ -26,6 +26,18 @@ contain personal data or third-party content; masking and blurring are
 best-effort, so review the output before publishing it. See `PRIVACY.md` and
 `SUPPORT.md`.
 
+## Agent interface
+
+stdout carries exactly one JSON envelope per run (`contract: 1`, `ok`,
+`command`, plus the run fields or a typed `error`); all logs go to stderr.
+
+    agenttape record ...   # exit 0 success, 1 failure, 2 usage
+    agenttape check ...    # exit 0 verified, 1 failed, 3 unverified
+                           # (--allow-unchecked accepts unverified)
+
+Every envelope echoes the resolved defaults (`defaults`), and errors carry a
+stable `code` and `retryable`.
+
 ## Check a run
 
     agenttape record examples/flow-page.json --out demo.mp4

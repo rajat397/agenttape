@@ -1,11 +1,11 @@
 {
   "name": "agenttape",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "Record what your agent did: a browser workflow as one narrated MP4, with a script grounded in source, synced audio, captions and a verification gate.",
   "license": "Apache-2.0",
   "type": "module",
   "bin": {
-    "agenttape": "./src/record.mjs"
+    "agenttape": "./bin/agenttape"
   },
   "scripts": {
     "test": "node --test",
@@ -38,16 +38,17 @@
     "url": "https://github.com/rajat397/agenttape/issues"
   },
   "files": [
+    "bin/",
     "src/",
     "examples/",
     "docs/",
-    "PRIVACY.md",
-    "SUPPORT.md",
     "action.yml",
     "AGENTS.md",
     "SKILL.md",
     "README.md",
     "CHANGELOG.md",
+    "PRIVACY.md",
+    "SUPPORT.md",
     "LICENSE"
   ]
 }

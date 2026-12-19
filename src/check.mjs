@@ -38,3 +38,11 @@ export async function checkManifest(manifest, deps) {
   }
   return { pass: problems.length === 0 && marks.every((mark) => mark.status !== 'fail'), hash, problems, marks };
 }
+
+// Exit-code classes for a completed check: 0 verified, 1 failed,
+// 3 unverified (some marks could not be checked).
+export function checkExitCode(report, { allowUnchecked = false } = {}) {
+  if (!report.pass) return 1;
+  if (!allowUnchecked && report.marks?.some((mark) => mark.status === 'unchecked')) return 3;
+  return 0;
+}

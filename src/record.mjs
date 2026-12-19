@@ -20,12 +20,14 @@ import { dirname, join, resolve } from 'node:path';
 import { toSrt, toVtt } from './captions.mjs';
 import { checkManifest } from './check.mjs';
 import { buildManifest, embeddedManifest } from './manifest.mjs';
-import { narrate, synthesize } from './narrate.mjs';
+import { kokoroOptions, narrate, synthesize } from './narrate.mjs';
 import { assessPacing, getProfile } from './pace.mjs';
 import { blurFilter, redactText, scanSecrets } from './redact.mjs';
 import { explain } from './summarize.mjs';
 import { calibrate, findFlashes, mapMark, parseSignalStats } from './sync.mjs';
 import { embed, mux, transcode } from './transcode.mjs';
+import { AgentTapeError, errorEnvelope, exitCode, successEnvelope } from './errors.mjs';
+import { checkExitCode } from './check.mjs';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms ?? 0));
 const argv = process.argv.slice(2);
@@ -34,17 +36,40 @@ const mediaMs = (file) => Math.round(Number(execSync(
 ).toString().trim()) * 1000);
 const sha256 = (file) => createHash('sha256').update(readFileSync(file)).digest('hex');
 
+// The interface is one JSON envelope on stdout; stderr keeps the prose.
+const fatal = (error) => {
+  console.error(error?.stack ?? String(error));
+  console.log(JSON.stringify(errorEnvelope(process.argv[2] ?? '', error), null, 2));
+  process.exit(exitCode(error));
+};
+process.on('uncaughtException', fatal);
+process.on('unhandledRejection', fatal);
+
 // agenttape check <manifest> - re-check a run without trusting the recorder.
 if (argv[0] === 'check' && argv[1]) {
   const target = resolve(argv[1]);
   // A bare MP4 is checked from the manifest embedded in its metadata.
-  const embedded = target.endsWith('.mp4')
-    ? execSync(
-        `ffprobe -v error -show_entries format_tags=agenttape -of default=noprint_wrappers=1:nokey=1 ${JSON.stringify(target)}`,
-      ).toString().trim()
-    : '';
-  if (target.endsWith('.mp4') && !embedded) throw new Error(`no embedded agenttape manifest in ${target}`);
-  const manifest = embedded ? JSON.parse(embedded) : JSON.parse(readFileSync(target, 'utf8'));
+  let embedded = '';
+  try {
+    embedded = target.endsWith('.mp4')
+      ? execSync(
+          `ffprobe -v error -show_entries format_tags=agenttape -of default=noprint_wrappers=1:nokey=1 ${JSON.stringify(target)}`,
+        ).toString().trim()
+      : '';
+  } catch (error) {
+    fatal(new AgentTapeError('MANIFEST_INVALID', `cannot read ${target}: ${error.message}`));
+  }
+  if (target.endsWith('.mp4') && !embedded) fatal(new AgentTapeError('MANIFEST_INVALID', `no embedded agenttape manifest in ${target}`));
+  let manifest;
+  try {
+    manifest = embedded ? JSON.parse(embedded) : JSON.parse(readFileSync(target, 'utf8'));
+  } catch (error) {
+    fatal(
+      error.code === 'ENOENT'
+        ? new AgentTapeError('USAGE', `manifest not found: ${target}`)
+        : new AgentTapeError('MANIFEST_INVALID', `cannot parse ${target}: ${error.message}`),
+    );
+  }
   const videoPath = target.endsWith('.mp4') ? target : resolve(dirname(target), manifest.video?.path ?? '');
   manifest.video = { ...manifest.video, path: videoPath };
   let ocr;
@@ -68,15 +93,15 @@ if (argv[0] === 'check' && argv[1]) {
     // tesseract.js is optional: OCR marks then report unchecked, never pass.
   }
   const report = await checkManifest(manifest, { sha256, probe: (file) => ({ durationMs: mediaMs(file) }), ocr });
-  console.log(JSON.stringify(report, null, 2));
+  console.log(JSON.stringify(successEnvelope('check', report), null, 2));
   if (report.marks?.some((mark) => mark.status === 'unchecked'))
     console.error('check: some lines are unchecked (install tesseract.js to re-check OCR lines)');
-  process.exit(report.pass ? 0 : 1);
+  process.exit(checkExitCode(report, { allowUnchecked: argv.includes('--allow-unchecked') }));
 }
 if (argv[0] !== 'record' || !argv[1]) {
   console.error('usage: agenttape record <actions.json> --out <file.mp4> [--headless] [--viewport WxH]');
-  console.error('       agenttape check <file.agenttape.json>');
-  process.exit(2);
+  console.error('       agenttape check <file.agenttape.json> [--allow-unchecked]');
+  fatal(new AgentTapeError('USAGE', 'expected `record <actions.json>` or `check <manifest>`'));
 }
 const flag = (name) => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : undefined);
 const outIdx = argv.indexOf('--out');
@@ -96,8 +121,13 @@ const paceFlag = flag('--pace');
 const pace = paceFlag === 'off' ? undefined : paceFlag ?? 'narration-v1';
 const vpIdx = argv.indexOf('--viewport');
 const [vw, vh] = (vpIdx >= 0 ? argv[vpIdx + 1] : '1920x1080').split('x').map(Number);
-const actions = JSON.parse(readFileSync(argv[1], 'utf8'));
-if (!Array.isArray(actions)) throw new Error('actions file must be a JSON array');
+let actions;
+try {
+  actions = JSON.parse(readFileSync(argv[1], 'utf8'));
+} catch (error) {
+  throw new AgentTapeError('USAGE', `cannot read actions file ${argv[1]}: ${error.message}`);
+}
+if (!Array.isArray(actions)) throw new AgentTapeError('USAGE', 'actions file must be a JSON array');
 const wantsAudio = !noNarration && actions.some((a) => a.narration);
 if (wantsAudio && !out.endsWith('.mp4')) throw new Error('narration needs an .mp4 output; pass --out file.mp4 or --no-narration');
 
@@ -434,6 +464,16 @@ if (narration) {
   }
 }
 
+// Resolved defaults are part of the contract: no default is hidden.
+summary.defaults = {
+  tts: flag('--tts') ?? 'auto',
+  engine,
+  voice: voice ?? (engine === 'kokoro' ? 'af_heart' : 'slt'),
+  speed: kokoroOptions({ voice, speed }).speed,
+  pace: pace ?? 'off',
+  viewport: `${vw}x${vh}`,
+};
+
 // The manifest is the checkable record: it travels with the video and
 // `agenttape check` re-derives what it can offline.
 if (finalOut.endsWith('.mp4')) {
@@ -458,7 +498,7 @@ if (finalOut.endsWith('.mp4')) {
     summary.embedded = true;
   }
 }
-console.log(JSON.stringify(summary, null, 2));
+console.log(JSON.stringify(successEnvelope('record', summary), null, 2));
 
 // OCR is noisy on whole frames, so only an invented number fails the run;
 // a soft-word mismatch is printed as a warning for a human to judge.
