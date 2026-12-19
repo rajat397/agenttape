@@ -1,5 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, renameSync, rmSync } from 'node:fs';
+import { AgentTapeError } from './errors.mjs';
 
 export function ffmpegArgs(input, output, filter) {
   return ['-y', '-loglevel', 'error', '-i', input,
@@ -10,10 +11,13 @@ export function ffmpegArgs(input, output, filter) {
 export function transcode(input, output, filter) {
   const probe = spawnSync('ffmpeg', ['-version'], { encoding: 'utf8' });
   if (probe.error || probe.status !== 0) {
-    throw new Error('ffmpeg not found on PATH; install ffmpeg to transcode webm -> mp4');
+    throw new AgentTapeError('FFMPEG_MISSING', 'ffmpeg not found on PATH; install ffmpeg to transcode webm -> mp4', {
+      retryable: true,
+    });
   }
   const r = spawnSync('ffmpeg', ffmpegArgs(input, output, filter), { encoding: 'utf8' });
-  if (r.status !== 0) throw new Error(`ffmpeg transcode failed: ${r.stderr || r.stdout}`);
+  if (r.status !== 0)
+    throw new AgentTapeError('FFMPEG_FAILED', `ffmpeg transcode failed: ${r.stderr || r.stdout}`, { retryable: true });
   return output;
 }
 
@@ -30,7 +34,7 @@ export function mux(video, audio, output) {
   const r = spawnSync('ffmpeg', muxArgs(video, audio, target), { encoding: 'utf8' });
   if (r.status !== 0) {
     if (existsSync(target) && target !== output) rmSync(target);
-    throw new Error(`ffmpeg mux failed: ${r.stderr || r.stdout}`);
+    throw new AgentTapeError('FFMPEG_FAILED', `ffmpeg mux failed: ${r.stderr || r.stdout}`, { retryable: true });
   }
   if (target !== output) renameSync(target, output);
   return output;
@@ -49,7 +53,7 @@ export function embed(video, manifestJson) {
   const r = spawnSync('ffmpeg', embedArgs(video, target, manifestJson), { encoding: 'utf8' });
   if (r.status !== 0) {
     if (existsSync(target)) rmSync(target);
-    throw new Error(`ffmpeg embed failed: ${r.stderr || r.stdout}`);
+    throw new AgentTapeError('FFMPEG_FAILED', `ffmpeg embed failed: ${r.stderr || r.stdout}`, { retryable: true });
   }
   renameSync(target, video);
   return video;

@@ -61,9 +61,10 @@ one envelope (`contract`, `ok`, `command`) with typed `error {code, message,
 retryable}`; exit classes 0/1/2/3 with `checkExitCode`; resolved defaults are
 echoed. Tests: `test/errors.test.mjs`, `test/contract.test.mjs`,
 `test/cli.test.mjs` (spawned CLI); smoke run verified envelope + defaults +
-auto redaction. Remaining from the acceptance text: classifying every ffmpeg
-failure site (transcode/narrate still throw plain errors where they are not
-yet typed).
+auto redaction. Every ffmpeg failure site in transcode/narrate now throws a typed,
+retryable error (`FFMPEG_MISSING` / `FFMPEG_FAILED`), pinned by tests that
+strip PATH. Process lesson: an acceptance item without a test is not done -
+it is a footnote, and a footnote is not a pass.
 Falsifier: the envelope needs more than one object on stdout, or codes do
 not map cleanly to exit classes.
 

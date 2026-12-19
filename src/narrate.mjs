@@ -2,6 +2,7 @@
 // them onto the recording's timeline at the action marks.
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, writeFileSync } from 'node:fs';
+import { AgentTapeError } from './errors.mjs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { getProfile, planPacing } from './pace.mjs';
@@ -65,8 +66,10 @@ export function mixArgs(clips, plan, output, { totalMs } = {}) {
 
 function run(command, args) {
   const result = spawnSync(command, args, { encoding: 'utf8' });
-  if (result.error) throw new Error(`${command} not found: install it to use narration`);
-  if (result.status !== 0) throw new Error(`${command} failed: ${result.stderr || result.stdout}`);
+  if (result.error)
+    throw new AgentTapeError('FFMPEG_MISSING', `${command} not found: install it to use narration`, { retryable: true });
+  if (result.status !== 0)
+    throw new AgentTapeError('FFMPEG_FAILED', `${command} failed: ${result.stderr || result.stdout}`, { retryable: true });
   return result;
 }
 

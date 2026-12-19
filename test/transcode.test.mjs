@@ -28,3 +28,14 @@ test('embedArgs remuxes a copy with the manifest as an MP4 metadata tag', () => 
     '-map', '0', '-c', 'copy', '-movflags', 'use_metadata_tags',
     '-metadata', 'agenttape={"format":"agenttape/1"}', 'out.mp4']);
 });
+
+test('a missing ffmpeg is a typed, retryable error', async () => {
+  const { transcode } = await import('../src/transcode.mjs');
+  const path = process.env.PATH;
+  process.env.PATH = '/nonexistent';
+  try {
+    assert.throws(() => transcode('x.webm', 'y.mp4'), (error) => error.code === 'FFMPEG_MISSING' && error.retryable === true);
+  } finally {
+    process.env.PATH = path;
+  }
+});

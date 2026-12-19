@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { concatPlan, coverage, kokoroOptions, narrate, planSegments, mixArgs, segmentFilters, GAP_MS } from '../src/narrate.mjs';
+import { concatPlan, coverage, kokoroOptions, narrate, planSegments, mixArgs, segmentFilters, synthesize, GAP_MS } from '../src/narrate.mjs';
 
 test('keeps every segment at its mark when narrations do not overlap', () => {
   const plan = planSegments([{ atMs: 0, text: 'a' }, { atMs: 5000, text: 'b' }], [1000, 1000]);
@@ -126,4 +126,17 @@ test('kokoroOptions clamps speed to what stays intelligible', () => {
   assert.equal(kokoroOptions({ speed: 0.1 }).speed, 0.7);
   assert.equal(kokoroOptions({ speed: 3 }).speed, 1.1);
   assert.equal(kokoroOptions({ voice: 'bf_emma', speed: 0.9 }).voice, 'bf_emma');
+});
+
+test('a missing ffmpeg during speech synthesis is a typed, retryable error', async () => {
+  const path = process.env.PATH;
+  process.env.PATH = '/nonexistent';
+  try {
+    await assert.rejects(
+      synthesize(['one line'], { engine: 'flite' }),
+      (error) => error.code === 'FFMPEG_MISSING' && error.retryable === true,
+    );
+  } finally {
+    process.env.PATH = path;
+  }
 });

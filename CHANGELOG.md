@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.10.1
+- ffmpeg failures are typed everywhere (`FFMPEG_MISSING` / `FFMPEG_FAILED`,
+  retryable), completing the Phase 1 acceptance item that 0.10.0 left as a
+  footnote.
+
 ## 0.10.0
 - The CLI contract: `bin/agenttape` entrypoint; exactly one JSON envelope on
   stdout (`contract: 1`, `ok`, `command`), logs on stderr; typed errors
